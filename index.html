@@ -268,6 +268,12 @@ const CONFIG = {
     // 보면서(평소 편 손 값, 진짜 꼬집었을 때 값을 확인) 그 사이로 재조정할 것.
     onRatio: 0.15,                 // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
     offRatio: 0.28,                // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
+    // 주먹도 엄지-검지 끝 거리가 가까워서 위 onRatio/offRatio만으로는 "진짜 꼬집기"와
+    // "그냥 주먹 쥔 손"을 구분하지 못한다(둘 다 손가락이 접혀 끝점끼리 가까움). 그래서
+    // 검지가 어느 정도 펴져 있을 때만("집게" 모양) 꼬집기로 인정하도록 검지 ratio(폄 판정과
+    // 같은 dist(8,0)/handScale) 최소값을 추가로 요구한다 — 주먹(실측 0.5~0.6)보다는 크고
+    // 완전히 편 상태(1.3+)보다는 낮은 값. 디버그 패널의 idx= 숫자를 보면서 재조정할 것.
+    minIndexRatio: 0.9,
   },
   emaAlpha: 0.4,                  // 랜드마크 좌표 스무딩 계수
   dwellMs: 100,                   // 폄/접힘 상태가 이 시간 이상 유지돼야 확정
@@ -904,9 +910,13 @@ function detectThumbState(landmarks, handScale, thumbState, now) {
 // 엄지-검지 꼬집기(pinch) 판정: 캐릭터를 "쥐는" 제스처로 씀 (dist(4,8)/handScale 기준).
 // 다른 판정과 반대로 거리가 "작을수록" 쥔 상태라 온/오프 부등호 방향이 뒤집혀 있다 —
 // pinch.extended === true를 "쥐고 있음(grabbing)"으로 재사용한다.
-function detectPinchState(landmarks, handScale, pinchState, now) {
+// indexRatio(검지의 dist(8,0)/handScale, detectFingerStates가 이미 계산한 값)를 함께 받아
+// 검지가 어느 정도 펴져 있을 때만 인정한다 — 안 그러면 주먹도 엄지·검지 끝이 가까워서
+// "쥠"으로 오판된다(주먹 = 손가락 다 접힘 = 검지도 접힘, minIndexRatio 미만이라 걸러짐).
+function detectPinchState(landmarks, handScale, pinchState, now, indexRatio) {
   const ratio = dist2D(landmarks[TIP_INDEX.thumb], landmarks[TIP_INDEX.index]) / handScale;
-  const raw = pinchState.extended ? ratio < CONFIG.pinch.offRatio : ratio < CONFIG.pinch.onRatio;
+  const indexLooksLikePinch = indexRatio > CONFIG.pinch.minIndexRatio;
+  const raw = indexLooksLikePinch && (pinchState.extended ? ratio < CONFIG.pinch.offRatio : ratio < CONFIG.pinch.onRatio);
   updateHysteresisDwell(pinchState, raw, now, CONFIG.dwellMs);
   return ratio;
 }
@@ -962,7 +972,7 @@ function processResult(result, now) {
     track.handScale = handScale; // 캐릭터 크기 스케일링(카메라와의 거리 근사치)에도 재사용
     const ratios = detectFingerStates(track.smoothed, handScale, track.fingers, now);
     const thumbRatio = detectThumbState(track.smoothed, handScale, track.thumb, now);
-    const pinchRatio = detectPinchState(track.smoothed, handScale, track.pinch, now);
+    const pinchRatio = detectPinchState(track.smoothed, handScale, track.pinch, now, ratios.index);
     track.ratios = { ...ratios, thumb: thumbRatio, pinch: pinchRatio };
   }
 
