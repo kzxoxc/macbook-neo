@@ -972,8 +972,29 @@ function processResult(result, now) {
     const track = handTracks[label];
     if (track.present && now - track.lastSeen > CONFIG.handTimeoutMs) {
       track.present = false;
+      resetHandTrack(track); // 손이 진짜로 사라진 거라 판정 상태를 초기화 (아래 설명 참고)
     }
   }
+}
+
+// 손이 실제로 사라졌을 때 폄/엄지/pinch 판정 상태를 초기화한다.
+// 이걸 안 하면: 손이 사라진 뒤 같은 트랙(Left/Right)을 다른 손(또는 같은 손을 다시 듦)이
+// 이어받았을 때, pinch.extended가 이전 손의 "쥔 상태(true)"로 그대로 남아있어서
+// detectPinchState의 히스테리시스가 더 헐거운 offRatio(0.28)를 기준으로 판정을 시작한다.
+// 그러면 실제로 꼬집지 않고 손을 그냥 들기만 해도(엄지-검지가 그 정도 거리 안에 있으면)
+// dwellMs(100ms) 뒤 바로 "쥠"으로 오판되어 캐릭터가 즉시 달라붙는 버그가 생긴다.
+function resetHandTrack(track) {
+  track.smoothed = null;
+  track.fingers = {
+    index: createFingerState(),
+    middle: createFingerState(),
+    ring: createFingerState(),
+    pinky: createFingerState(),
+  };
+  track.thumb = createFingerState();
+  track.pinch = createFingerState();
+  track.ratios = {};
+  track.handScale = 0;
 }
 
 // 폄으로 판정된 모든 손가락 끝점을 화면 좌표(x=1-x)로 모음
@@ -1427,6 +1448,15 @@ function beginExit(c, now) {
 
 // 캐릭터 한 마리의 상태(위치/페이즈 전환)를 한 프레임만큼 갱신
 function updateCharacter(c, now, dt, canvasW, canvasH) {
+  // "enter"(걸어 들어오는 중)에도 미리 꼬집어 쥔 손이 있으면 바로 그 위로 전환한다.
+  // 이전에는 idle에 도착할 때까지 pinch를 아예 무시해서, 걸어 들어오는 캐릭터를
+  // 잡으려 하면 반응이 없다가 도착한 뒤에야 잡히는 것처럼 느껴졌다.
+  if (c.phase === "enter" && findFingertipTarget()) {
+    c.phase = "onFinger";
+    c.standingFrame = pickRandomStandingFrame();
+    c.alpha = 1; // 걷기 페이드인이 덜 끝났어도 즉시 잡혔다는 걸 알 수 있게 바로 다 보이게
+  }
+
   if (c.phase === "enter") {
     const t = Math.min(1, (now - c.enterStart) / c.enterDuration);
     const eased = easeOutSine(t);
