@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# 원본/작업용 소스 에셋 (배포에 쓰이는 파생 파일만 커밋. 예: gallery_1_poster.jpg → dock-macos.png)
+assets/original/
+
+# 개발용 도구/스크립트 (배포 자동화용, 공개 저장소에는 불필요)
+tools/
+
+# 원본 촬영본 등 대용량 미디어
+*.mov
+
+# 에디터
+.vscode/
+.idea/

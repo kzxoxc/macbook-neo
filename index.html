@@ -1,0 +1,2054 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>APPLE NEO — 2단계 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: system-ui, sans-serif;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #111;
+  }
+
+  #video, #overlayCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* 셀카처럼 보이도록 비디오만 좌우 반전. 캔버스는 반전하지 않고
+     좌표를 (1 - x)로 변환해서 그려 텍스트가 뒤집히지 않게 함 */
+  #video {
+    transform: scaleX(-1);
+  }
+
+  /* ---- 상단 APPLE NEO 슬롯 바 ---- */
+  #wordSlots {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  /* 폰트/글자색/자간/그림자는 CONFIG.font, CONFIG.colors 값을 JS에서 그대로 주입 (buildWordSlots, updateWordSlots) */
+  #wordSlots .slot {
+    width: 48px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    transition: border-color 0.15s linear, background 0.15s linear;
+  }
+
+  #wordSlots .slot.active {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  /* ---- 디버그 패널 ---- */
+  #debugPanel {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 5;
+    margin: 0;
+    padding: 10px 14px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #baffc9;
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre;
+    border-radius: 6px;
+    max-width: 90vw;
+    overflow-x: auto;
+  }
+
+  /* ---- 시작 화면 ---- */
+  #startOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    text-align: center;
+    padding: 24px;
+  }
+
+  #startOverlay h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  #startInstructions {
+    max-width: 420px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #e0e0e0;
+  }
+
+  #startInstructions p {
+    margin: 2px 0;
+  }
+
+  #privacyNote {
+    max-width: 420px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9fd8a8;
+  }
+
+  #startBtn {
+    padding: 14px 28px;
+    font-size: 18px;
+    font-weight: 700;
+    border-radius: 999px;
+    border: none;
+    background: #ffffff;
+    color: #111;
+    cursor: pointer;
+  }
+
+  #startBtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #startStatus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #ccc;
+    min-height: 20px;
+  }
+
+  #startStatus .spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #fff;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  #protocolWarning {
+    font-size: 13px;
+    color: #ff8a65;
+  }
+
+  #errorBox {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(20, 0, 0, 0.85);
+    color: #ff8a80;
+    font-size: 16px;
+    text-align: center;
+    padding: 24px;
+  }
+
+  #errorBox .errorGuide {
+    max-width: 440px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #ffc9bd;
+    white-space: pre-line;
+  }
+
+  #errorBox button {
+    padding: 10px 22px;
+    font-size: 15px;
+    font-weight: 700;
+    border-radius: 999px;
+    border: none;
+    background: #ffffff;
+    color: #111;
+    cursor: pointer;
+  }
+
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="video" playsinline muted></video>
+  <canvas id="overlayCanvas"></canvas>
+
+  <div id="wordSlots"></div>
+  <pre id="debugPanel">대기 중...</pre>
+
+  <div id="startOverlay">
+    <h1>APPLE NEO</h1>
+    <div id="startInstructions">
+      <p>웹캠에 양손을 비추고 손가락 10개를 모두 펴면 "MacBook Neo"가 완성됩니다.</p>
+      <p>왼손은 화면 왼쪽, 오른손은 화면 오른쪽에 두면 인식이 더 잘 됩니다.</p>
+    </div>
+    <div id="privacyNote">🔒 손 영상은 브라우저 안에서만 처리되며 어디에도 전송·저장되지 않습니다.</div>
+    <button id="startBtn">카메라 시작</button>
+    <div id="startStatus"></div>
+    <div id="protocolWarning"></div>
+  </div>
+
+  <div id="errorBox">
+    <div id="errorMessage"></div>
+    <div id="errorGuide" class="errorGuide"></div>
+    <button id="retryBtn">다시 시도</button>
+  </div>
+</div>
+
+<script type="module">
+import {
+  HandLandmarker,
+  FilesetResolver,
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs";
+
+// ===================== CONFIG (튜닝 수치 전부 여기 모음) =====================
+const CONFIG = {
+  // "MacBook"(7) + "Neo"(3) = 10글자. LEFT_WORD/RIGHT_WORD는 아래서 slice(0,5)/slice(5)로 나뉘는데,
+  // 이 배열은 정확히 5번째("o")·6번째("o") 위치가 둘 다 "o"가 되도록 의도된 것 — 정렬 흔들림 메모 참고.
+  word: ["M", "a", "c", "B", "o", "o", "k", "N", "e", "o"],
+  target: 10,                    // 완성에 필요한 총 손가락 개수 (기존 8 → 10, 열 손가락 전부)
+  reverseOrder: false,          // true면 왼쪽↔오른쪽 배정 순서를 뒤집음
+  minGap: 0.02,                 // 정규화 x좌표 기준, 이 값 미만 차이는 이전 프레임 순서를 참고해 안정화
+  finger: {
+    // 실측: 폄 1.5~2.15(펀치 낮은쪽 새끼 기준), 주먹 0.5~0.6 → 그 사이로 재보정
+    onRatio: 1.3,                 // dist(끝점,0)/handScale 이 값 초과면 "폄" 진입
+    offRatio: 1.0,                // 이 값 미만이면 "접힘"으로 해제 (히스테리시스)
+  },
+  thumb: {
+    // 실측: 폄 0.75~0.95, 주먹 0.5~0.6 → 마진 좁아서 좁은 밴드로 재보정
+    onRatio: 0.65,                // dist(4,17)/handScale 이 값 초과면 엄지 "폄" 진입
+    offRatio: 0.6,                 // 이 값 미만이면 엄지 "접힘" 해제
+  },
+  pinch: {
+    // 손을 그냥 들기만 해도 반응할 만큼 헐거웠던 값(0.35/0.55)을 낮춤 — 엄지·검지 끝이
+    // 실제로 거의 맞닿아야만 "쥠"으로 잡히게 함. 그래도 안 맞으면 디버그 패널의 pinch= 숫자를
+    // 보면서(평소 편 손 값, 진짜 꼬집었을 때 값을 확인) 그 사이로 재조정할 것.
+    onRatio: 0.15,                 // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
+    offRatio: 0.28,                // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
+  },
+  emaAlpha: 0.4,                  // 랜드마크 좌표 스무딩 계수
+  dwellMs: 100,                   // 폄/접힘 상태가 이 시간 이상 유지돼야 확정
+  showHandSkeleton: false,        // true면 손가락 연결선+관절점을 화면에 그림 (기본 숨김, 튜닝할 때만 켤 것)
+  showDebugPanel: false,          // true면 좌하단 디버그 패널(개수/비율 등)을 표시 (기본 숨김)
+  handTimeoutMs: 400,             // 이 시간 동안 손이 안 보이면 트랙 초기화
+
+  // 역할별 폰트 스택. macOS에서는 시스템 SF Pro가 그대로 적용되고, 그 외 환경은 Inter로 폴백된다.
+  font: {
+    display: '-apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif', // 손가락 글자, 상단 슬롯, 게이지 %, 완성 텍스트
+    ui: '-apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif',       // 메뉴바, 시계, 안내 문구
+    mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',                       // 디버그 패널
+    letterSpacing: '-0.02em',     // 큰 글자(display)는 자간을 좁혀야 SF 느낌이 남
+    slotLetterSpacing: '0.25em',  // 예외: 상단 APPLE NEO 슬롯은 벌려서 표시
+    fontWeight: 600,               // display 굵기 (800은 SF에서 과함)
+    uiFontWeight: 500,             // ui 강조 텍스트 굵기 (메뉴바 앱 이름 등)
+    textShadow: '0 2px 12px rgba(0,0,0,0.5)', // 캔버스에서는 applyCanvasTextShadow가 이 값과 맞춰 그림자를 흉내냄
+  },
+  colors: {
+    letter: '#FFFFFF',
+    landmark: 'rgba(255,255,255,0.55)',
+    bone: 'rgba(255,255,255,0.3)',
+    gaugeTrack: 'rgba(255,255,255,0.18)',
+    gaugeFillA: '#0A84FF',        // 진행 중 링 그라디언트: Apple 블루 → 퍼플 → 핑크 (Siri 톤)
+    gaugeFillB: '#BF5AF2',
+    gaugeFillC: '#FF375F',
+    gaugeDone: '#30D158',         // 100% Apple 시스템 그린 + 은은한 글로우
+    slotOff: 'rgba(255,255,255,0.25)',
+    slotOn: '#FFFFFF',
+  },
+
+  appleLogo: {
+    src: 'png-clipart-apple-logo-svg-company-logo.png',
+    // 원본 PNG가 진짜 투명 배경이 아니라 회백색 체크무늬가 픽셀로 박혀있어서,
+    // 밝기가 이 값보다 밝은 픽셀은 배경으로 간주해 투명 처리 (로고 자체는 어두운 색이라 안전)
+    brightnessThreshold: 150,
+  },
+
+  requireExact: false,            // true면 heldCount === target일 때만 완성 (tolerance보다 우선)
+  // target(10)은 열 손가락 전부라 여유가 0 — 엄지가 한 프레임만 접혀도 게이지가 떨어지는 걸 막기 위한 피크 홀드.
+  // extendedCount의 "최근 peakHoldMs 구간 내 최댓값"을 heldCount로 유지하고, 게이지·완성 판정 모두 heldCount를 씀.
+  peakHoldMs: 400,                // 피크 값을 유지하는 시간(ms) — 이 시간 동안 새로 갱신 안 되면 현재 값으로 내려앉음
+  tolerance: 0,                   // heldCount >= target - tolerance면 완성 인정 (기본 0=정확히 10개, 너무 어려우면 1로)
+  rearmThreshold: 7,              // heldCount가 이 값 밑으로 내려가야 다시 완성 트리거 가능 (target 10에 비례 조정)
+  gaugeTweenSpeed: 0.15,          // 게이지 표시%가 목표%로 프레임당 얼마나 따라붙는지 (0~1)
+  completion: {
+    flashMs: 300,                // 완성 순간 화면 플래시 지속 시간
+    holdMs: 60000,                // 상단 "MacBook Neo!" 텍스트 표시 + 페이드아웃 총 시간 (1분)
+    fadeInMs: 500,                // reveal이 끝난 뒤 텍스트가 알파 0→1로 서서히 이어붙는 시간
+    // 폰트는 CONFIG.font.display/fontWeight/letterSpacing을 그대로 따라 씀 (drawCompletionEffect)
+  },
+  showCompleteText: true,         // false면 상단 "MacBook Neo!" 텍스트를 아예 표시하지 않음 (플래시는 항상 표시)
+
+  // ---- 4A단계: 완성 시 암전→정적→reveal 전환 연출 ----
+  sequence: {
+    fadeOutMs: 500,   // Phase 1: 화면이 검게 덮이는 시간 (ease-in)
+    holdMs: 400,      // Phase 2: 완전히 검은 화면을 유지하는 시간
+    revealMs: 1400,   // Phase 3: 중앙에서 원형으로 밝아지는 시간 (ease-out)
+  },
+  revealSoftness: 0.35,           // reveal 원형 경계가 번지는 정도 (0=칼같이 딱, 1=아주 부드럽게)
+  skipIntro: false,               // true면 암전/정적/reveal 없이 바로 캐릭터 등장 (개발 중 테스트용)
+  characterPopInDelay: 0.4,       // reveal 진행률(0~1) 중 이 지점부터 캐릭터 등장 시작
+
+  // ---- 3단계: 완성 트리거에 붙는 캐릭터 등장 연출 ----
+  characterSheet: 'lil-finder-guy-03.jpg.avif', // 여러 포즈가 담긴 캐릭터 시트. 필요한 프레임만 그때그때 잘라 씀
+  characterHeight: 280,           // 화면에 그릴 캐릭터 높이(px). 원본 시트 해상도와 무관하게 이 높이로 스케일링
+  spawnCount: 1,                  // 완성 트리거 1회당 등장하는 캐릭터 수
+  maxCharacters: 1,               // 동시에 캐릭터는 한 마리만 (넘으면 오래된 것부터 제거)
+  enterSpeed: 55,                 // 화면 가장자리에서 걸어 들어오는 속도(px/초) — 작을수록 더 느긋하게 걸어옴
+  bounceHeight: 10,                // 걸어 들어오는 동안 위아래로 튀는 높이(px) — 도착해서 서 있는 동안은 안 튐
+  bounceSpeed: 6,                  // 바운스 속도(초당 왕복 배수) — 걷기 프레임 전환 속도도 여기 연동
+  // 엄지-검지를 꼬집듯 붙이면 그 손가락 끝을 캐릭터가 따라간다 (왼손/오른손 상관없이 더 가까운 쪽).
+  // 손을 펴서(꼬집기 해제) 놓으면 그 자리에 내려서 대기.
+  grabScale: {
+    // 꼬집은 손의 handScale(화면상 손 크기, 카메라와의 거리 근사치)에 맞춰 캐릭터 크기를 조절.
+    // referenceHandScale일 때 딱 characterHeight 그대로 보임 — 디버그 패널의 handScale= 숫자를
+    // 보면서 "평소 잡는 거리"에 맞는 값으로 재보정할 것.
+    referenceHandScale: 0.12,
+    min: 0.6,                      // 카메라에서 멀어졌을 때 최소 축소 배율
+    max: 2.5,                      // 카메라에 가까이 댔을 때 최대 확대 배율
+  },
+
+  // ---- 4B-lite: macOS 데스크탑 UI 오버레이 (세그멘테이션 없음, 웹캠 위에 그대로 얹음) ----
+  showMenuBar: true,
+  showDock: true,
+  menuBarHeight: 44,       // 상단 메뉴바 높이(px) — 실제 데스크탑 캡처 비율 참고해 확대
+  dockPhoto: {
+    // 독은 실제 macOS 데스크탑 스크린샷(assets/original/gallery_1_poster.jpg)에서 독 부분만 오려낸 사진을 그대로 사용.
+    // (합성 그라디언트 squircle 대신 진짜 앱 아이콘들 — 이미지 로드 실패 시에만 dockIcons 폴백으로 그림)
+    src: 'dock-macos.png',
+  },
+  dockWidthRatio: 0.8,    // 독 폭 = 캔버스 폭 × 이 비율 (실제 데스크탑처럼 넓고 길게)
+  dockHeight: 130,        // 독 최대 높이(px) — dockWidthRatio로 계산한 높이가 이보다 크면 이 값으로 캡
+  dockBottomGap: 14,     // 독을 화면 하단에서 띄우는 간격(px)
+  screenRadius: 14,      // 화면 네 모서리 마스킹 반지름(px) — #stage에 CSS로 적용
+  uiFadeInStart: 0.3,    // Phase 3(reveal) 진행률(0~1) 중 이 지점부터 메뉴바/독이 슬라이드업+페이드인 시작
+  // dockPhoto 로드에 실패했을 때만 쓰는 폴백(그라디언트 squircle 독) — 정상 로드되면 안 쓰임
+  dockIcons: [
+    { label: 'Finder',    color1: '#6DD5FA', color2: '#0A84FF' },
+    { label: 'Mail',      color1: '#64D2FF', color2: '#0A84FF' },
+    { label: 'Photos',    color1: '#FFD60A', color2: '#FF9F0A' },
+    { label: 'Music',     color1: '#FF6482', color2: '#BF5AF2' },
+    { label: 'Maps',      color1: '#63E6BE', color2: '#30D158' },
+    { label: 'Notes',     color1: '#FFE28A', color2: '#FFB300' },
+    { label: 'Downloads', color1: '#8FA0B3', color2: '#4A5568' }, // 마지막 둘(Downloads+Trash)이 구분선 뒤로 묶임
+    { label: 'Trash',     color1: '#AEB4BC', color2: '#6E7480' },
+  ],
+};
+
+// 화면 왼쪽 손 = MacBoo(5글자, 한 손 최대 손가락 수), 오른쪽 손 = kNeo(5글자)로 분리 배정.
+// slice(0,5)/slice(5)는 "손 하나당 손가락 5개"라는 물리적 한계에 맞춘 고정 분할이라
+// CONFIG.word 길이가 바뀌어도 그대로 유지 — 새 10글자 단어는 정확히 5번째("o")·6번째("o") 위치가
+// 둘 다 "o"가 되도록 고른 것이라 이 분할과 궁합이 맞음(아래 정렬 관련 메모 참고).
+const LEFT_WORD = CONFIG.word.slice(0, 5);   // ["M","a","c","B","o"]
+const RIGHT_WORD = CONFIG.word.slice(5);     // ["o","k","N","e","o"]
+// 정렬 관련 메모: 두 손을 펼치면 양쪽 엄지가 화면 중앙에서 인접해 x정렬 순서가 흔들릴 수 있다.
+// 다만 그 경계(5,6번째 글자)가 둘 다 "o"라서 뒤바뀌어도 표시상 문제가 되지 않는다.
+// 나머지 자리의 순서 흔들림도 표시(라벨링, 계통 2)에만 영향을 주고, 완성 판정은 heldCount(개수)만
+// 보는 계통 1이라 트리거는 깨지지 않는다.
+
+// 손가락 끝/기준 랜드마크 인덱스
+const TIP_INDEX = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
+const WRIST = 0, MIDDLE_MCP = 9, PINKY_MCP = 17;
+
+// 손 뼈대 연결선 (MediaPipe Hand 21점 표준 연결)
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17],
+];
+
+// ===================== DOM =====================
+const video = document.getElementById("video");
+const canvas = document.getElementById("overlayCanvas");
+const ctx = canvas.getContext("2d");
+const startOverlay = document.getElementById("startOverlay");
+const startBtn = document.getElementById("startBtn");
+const startStatus = document.getElementById("startStatus");
+const protocolWarning = document.getElementById("protocolWarning");
+const errorBox = document.getElementById("errorBox");
+const errorMessageEl = document.getElementById("errorMessage");
+const errorGuideEl = document.getElementById("errorGuide");
+const retryBtn = document.getElementById("retryBtn");
+const debugEl = document.getElementById("debugPanel");
+const wordSlotsEl = document.getElementById("wordSlots");
+const stageEl = document.getElementById("stage");
+
+// 화면 네 모서리 마스킹: 비디오/캔버스/DOM 오버레이를 전부 한 번에 잘라내도록 #stage에 적용
+stageEl.style.borderRadius = `${CONFIG.screenRadius}px`;
+stageEl.style.overflow = "hidden";
+// CONFIG.font.mono을 그대로 주입 (다른 CONFIG 기반 스타일과 같은 패턴)
+debugEl.style.fontFamily = CONFIG.font.mono;
+debugEl.style.display = CONFIG.showDebugPanel ? "" : "none"; // 기본 숨김, 튜닝할 땐 CONFIG.showDebugPanel=true
+
+let handLandmarker = null;
+let running = false;
+let lastVideoTime = -1;
+let lastFrameTime = null; // 캐릭터 배회 이동 속도 계산용 프레임 간 델타 시간
+let fpsFrameTimes = [];
+const prevOrderMap = new Map(); // minGap 안정화를 위한 직전 프레임 순서 기억
+
+// 두 손 각각의 스무딩/판정 상태를 손잡이(Left/Right) 기준으로 보관
+function createFingerState() {
+  return { extended: false, candidate: false, candidateSince: 0 };
+}
+function createHandTrack() {
+  return {
+    present: false,
+    lastSeen: 0,
+    smoothed: null,
+    fingers: {
+      index: createFingerState(),
+      middle: createFingerState(),
+      ring: createFingerState(),
+      pinky: createFingerState(),
+    },
+    thumb: createFingerState(),
+    pinch: createFingerState(), // extended=true를 "꼬집어 쥠(grabbing)"으로 재사용
+    ratios: {},
+    handScale: 0,
+  };
+}
+const handTracks = { Left: createHandTrack(), Right: createHandTrack() };
+
+// 게이지 표시%(tween 대상)와 완성 트리거 래치 상태
+const gaugeState = { displayedPercent: 0 };
+const triggerState = { armed: true, triggerCount: 0, firedAt: null };
+
+// ===== 4A단계: 완성 시 암전→정적→reveal 연출 상태 =====
+// state: 'idle'(평소) → 'fadeOut'(암전) → 'hold'(정적) → 'reveal'(중앙에서 밝아짐) → 'active'
+// (reveal 도중 캐릭터가 등장하고, 그 캐릭터가 완전히 사라지면 다시 'idle'로 복귀)
+const sceneSequence = { state: "idle", phaseStart: 0, characterSpawned: false };
+
+function easeInCubic(t) {
+  return t * t * t;
+}
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// 화면 정중앙에서 원형으로 밝아지는 reveal 마스크. progress(0~1 이징 적용된 값)에 따라
+// 안쪽 반지름이 커지는 radial gradient(중앙 투명 → 바깥 검정)를 씌운다.
+// revealSoftness로 경계가 칼같이 안 잘리고 부드럽게 번지도록 폭을 준다.
+function drawRevealMask(progress) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const maxRadius = Math.hypot(canvas.width, canvas.height) / 2 * 1.05;
+  const innerR = Math.max(0, progress * maxRadius);
+  const outerR = Math.max(innerR + 1, innerR + maxRadius * CONFIG.revealSoftness);
+
+  const g = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,1)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+// Phase 1~3(fadeOut/hold/reveal) 동안 화면을 검게 덮었다가 중앙부터 되살리는 오버레이.
+// 'idle'/'active'일 땐 아무것도 안 그린다.
+function drawSequenceOverlay(now) {
+  const s = sceneSequence;
+  if (s.state === "fadeOut") {
+    const t = Math.min(1, (now - s.phaseStart) / CONFIG.sequence.fadeOutMs);
+    ctx.fillStyle = `rgba(0,0,0,${easeInCubic(t)})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else if (s.state === "hold") {
+    ctx.fillStyle = "rgba(0,0,0,1)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else if (s.state === "reveal") {
+    const t = Math.min(1, (now - s.phaseStart) / CONFIG.sequence.revealMs);
+    drawRevealMask(easeOutCubic(t));
+  }
+}
+
+// 매 프레임: fadeOut → hold → reveal → active 순으로 시간 기반(performance.now 기준, FPS 무관)
+// 진행. reveal 중반(characterPopInDelay)에 캐릭터를 등장시키고, reveal이 끝나면 그제서야
+// 플래시+"APPLE NEO" 텍스트를 띄운다(암전 중에 플래시가 터지면 어색해서 reveal 이후로 미룸).
+// 캐릭터가 완전히 사라지면(idle 캐릭터 배열이 비면) 자동으로 'idle'로 복귀.
+function updateSceneSequence(now) {
+  const s = sceneSequence;
+  const seq = CONFIG.sequence;
+  if (s.state === "fadeOut") {
+    if (now - s.phaseStart >= seq.fadeOutMs) { s.state = "hold"; s.phaseStart = now; }
+  } else if (s.state === "hold") {
+    if (now - s.phaseStart >= seq.holdMs) { s.state = "reveal"; s.phaseStart = now; }
+  } else if (s.state === "reveal") {
+    const t = (now - s.phaseStart) / seq.revealMs;
+    if (!s.characterSpawned && t >= CONFIG.characterPopInDelay) {
+      spawnCharacters(now);
+      s.characterSpawned = true;
+    }
+    if (t >= 1) {
+      s.state = "active";
+      s.phaseStart = now;
+      triggerState.firedAt = now; // 플래시 + 상단 텍스트는 reveal이 끝난 뒤부터
+    }
+  } else if (s.state === "active") {
+    if (characters.length === 0) s.state = "idle";
+  }
+}
+
+// 현재 phase의 진행률(0~1, 이징 미적용 raw 값)을 디버그 패널용으로 계산. idle/active면 null.
+function sequenceProgress(now) {
+  const s = sceneSequence;
+  const seq = CONFIG.sequence;
+  if (s.state === "fadeOut") return (now - s.phaseStart) / seq.fadeOutMs;
+  if (s.state === "hold") return (now - s.phaseStart) / seq.holdMs;
+  if (s.state === "reveal") return (now - s.phaseStart) / seq.revealMs;
+  return null;
+}
+
+// 웹폰트 미리 로드 시도 (실패해도 시스템 폰트로 폴백)
+document.fonts.load(`800 56px 'Inter'`).catch(() => {});
+
+// 사과 로고 이미지를 로드해 배경(체크무늬)을 지우고 CONFIG.colors.letter 색으로 칠한
+// 오프스크린 캔버스를 미리 만들어둠. 로드/처리 전에는 drawAppleMark가 기존 벡터 로고로 폴백.
+let appleLogoTinted = null;
+(function loadAppleLogo() {
+  const img = new Image();
+  img.onload = () => {
+    const off = document.createElement("canvas");
+    off.width = img.naturalWidth;
+    off.height = img.naturalHeight;
+    const octx = off.getContext("2d");
+    octx.drawImage(img, 0, 0);
+
+    const imgData = octx.getImageData(0, 0, off.width, off.height);
+    const d = imgData.data;
+    const threshold = CONFIG.appleLogo.brightnessThreshold;
+    const [r, g, b] = hexToRgb(CONFIG.colors.letter);
+    for (let i = 0; i < d.length; i += 4) {
+      const brightness = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+      d[i + 3] = brightness < threshold ? 255 : 0; // 어두운 픽셀(로고)만 남기고 나머진 투명화
+    }
+    octx.putImageData(imgData, 0, 0);
+    appleLogoTinted = off;
+  };
+  img.onerror = () => {
+    console.warn("사과 로고 이미지를 불러오지 못했습니다. 기존 벡터 로고로 표시합니다.");
+  };
+  img.src = CONFIG.appleLogo.src;
+})();
+
+// 독 배경으로 쓸 실제 macOS 데스크탑 사진(dock-macos.png) 로드. 로드 전/실패 시엔
+// drawDock이 CONFIG.dockIcons 그라디언트 squircle로 폴백 (appleLogo와 같은 패턴).
+let dockPhotoImg = null;
+(function loadDockPhoto() {
+  const img = new Image();
+  img.onload = () => { dockPhotoImg = img; };
+  img.onerror = () => {
+    console.warn("독 사진을 불러오지 못했습니다. 그라디언트 squircle 독으로 표시합니다.");
+  };
+  img.src = CONFIG.dockPhoto.src;
+})();
+
+// '#RRGGBB' 문자열을 [r, g, b] 배열로 변환
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+// 캐릭터 스프라이트 로드 상태 (디버그 패널에 노출)
+const characterSpriteState = {
+  loaded: false,
+  failed: false,
+  path: CONFIG.characterSheet,
+  naturalWidth: 0,
+  naturalHeight: 0,
+};
+// 배경 제거 + 크롭까지 끝낸 걷기 2프레임 (없으면 임시 도형으로 폴백)
+let idleSpriteCanvas = null;
+let walkSpriteCanvas = null;
+let characterSheetImg = null; // 로드된 원본 시트. 손가락 위 랜덤 포즈를 그때그때 잘라내는 데 재사용
+
+// 여러 포즈가 담긴 캐릭터 시트(4x4 그리드)에서 "서기"(0,0)와 "걷기"(0,1) 두 칸만 미리 잘라 씀
+const CHARACTER_SHEET_GRID = { cols: 4, rows: 4 };
+const CHARACTER_IDLE_CELL = { col: 0, row: 0 };
+const CHARACTER_WALK_CELL = { col: 0, row: 1 };
+
+(function loadCharacterFrames() {
+  const img = new Image();
+  img.onload = () => {
+    characterSpriteState.naturalWidth = img.naturalWidth;
+    characterSpriteState.naturalHeight = img.naturalHeight;
+    try {
+      const { cols, rows } = CHARACTER_SHEET_GRID;
+      idleSpriteCanvas = extractSpriteCell(img, cols, rows, CHARACTER_IDLE_CELL.col, CHARACTER_IDLE_CELL.row);
+      walkSpriteCanvas = extractSpriteCell(img, cols, rows, CHARACTER_WALK_CELL.col, CHARACTER_WALK_CELL.row);
+      characterSheetImg = img;
+      characterSpriteState.loaded = true;
+    } catch (e) {
+      console.warn("캐릭터 스프라이트 프레임 추출에 실패해 임시 도형으로 대체합니다.", e);
+      characterSpriteState.failed = true;
+    }
+  };
+  img.onerror = () => {
+    console.warn("캐릭터 스프라이트 시트를 불러오지 못해 임시 도형으로 대체합니다.");
+    characterSpriteState.failed = true;
+  };
+  img.src = CONFIG.characterSheet;
+})();
+
+// 스프라이트 시트를 cols x rows 그리드로 나눈 뒤 (col,row) 한 칸만 여유 있게(marginFrac) 잘라
+// extractForegroundSprite에 넘긴다. 그리드가 픽셀 단위로 딱 안 맞아도 여유분 덕에 안전하게 걸림.
+function extractSpriteCell(img, cols, rows, col, row, marginFrac = 0.08) {
+  const cellW = img.naturalWidth / cols, cellH = img.naturalHeight / rows;
+  const x0 = Math.max(0, col * cellW - cellW * marginFrac);
+  const y0 = Math.max(0, row * cellH - cellH * marginFrac);
+  const x1 = Math.min(img.naturalWidth, (col + 1) * cellW + cellW * marginFrac);
+  const y1 = Math.min(img.naturalHeight, (row + 1) * cellH + cellH * marginFrac);
+
+  const cell = document.createElement("canvas");
+  cell.width = Math.round(x1 - x0);
+  cell.height = Math.round(y1 - y0);
+  cell.getContext("2d").drawImage(img, x0, y0, x1 - x0, y1 - y0, 0, 0, cell.width, cell.height);
+  return extractForegroundSprite(cell);
+}
+
+// 원본 렌더/사진의 배경(흰색·회색 계열)을 지우고, 가장 큰 전경 덩어리(실제 캐릭터)만 골라
+// 그 바운딩 박스로 잘라낸 캔버스를 반환한다. 주변에 다른 포즈나 그리드 배경이 섞여 있어도
+// "가장 큰 덩어리 = 원하는 캐릭터"라는 가정으로 자동 정리됨.
+function extractForegroundSprite(sourceCanvas) {
+  const w = sourceCanvas.width, h = sourceCanvas.height;
+  const sctx = sourceCanvas.getContext("2d");
+  const imgData = sctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const n = w * h;
+
+  // 1) 전경/배경 판정: 채도가 낮고(diff) 밝은(lum) 픽셀 = 배경(흰색/회색)
+  const fg = new Uint8Array(n);
+  for (let p = 0; p < n; p++) {
+    const i = p * 4;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const diff = Math.max(r, g, b) - Math.min(r, g, b);
+    const lum = r * 0.299 + g * 0.587 + b * 0.114;
+    fg[p] = diff < 15 && lum > 210 ? 0 : 1;
+  }
+
+  // 2) 연결 요소 라벨링(8방향, 스택 기반 flood fill)으로 가장 큰 전경 덩어리를 찾음
+  const labels = new Int32Array(n).fill(-1);
+  let bestLabel = -1, bestCount = 0;
+  let bestMinX = 0, bestMaxX = 0, bestMinY = 0, bestMaxY = 0;
+  const stack = [];
+  let nextLabel = 0;
+
+  for (let start = 0; start < n; start++) {
+    if (!fg[start] || labels[start] !== -1) continue;
+    const label = nextLabel++;
+    let count = 0;
+    let minX = w, maxX = 0, minY = h, maxY = 0;
+    labels[start] = label;
+    stack.push(start);
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p / w) | 0;
+      count++;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const np = ny * w + nx;
+          if (fg[np] && labels[np] === -1) {
+            labels[np] = label;
+            stack.push(np);
+          }
+        }
+      }
+    }
+    if (count > bestCount) {
+      bestCount = count;
+      bestLabel = label;
+      bestMinX = minX; bestMaxX = maxX; bestMinY = minY; bestMaxY = maxY;
+    }
+  }
+
+  if (bestLabel === -1) throw new Error("이미지에서 전경 픽셀을 찾지 못함");
+
+  // 3) 가장 큰 덩어리의 바운딩 박스로 크롭. 그 덩어리에 속하지 않는 픽셀(배경/다른 패널/잡음)은 투명 처리
+  const cw = bestMaxX - bestMinX + 1;
+  const ch = bestMaxY - bestMinY + 1;
+  const out = document.createElement("canvas");
+  out.width = cw;
+  out.height = ch;
+  const outCtx = out.getContext("2d");
+  const outData = outCtx.createImageData(cw, ch);
+  const od = outData.data;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const srcP = (bestMinY + y) * w + (bestMinX + x);
+      if (labels[srcP] !== bestLabel) continue; // 이미 0으로 초기화되어 있어 투명 그대로 둠
+      const srcI = srcP * 4;
+      const dstI = (y * cw + x) * 4;
+      od[dstI] = d[srcI];
+      od[dstI + 1] = d[srcI + 1];
+      od[dstI + 2] = d[srcI + 2];
+      od[dstI + 3] = 255;
+    }
+  }
+  outCtx.putImageData(outData, 0, 0);
+  return out;
+}
+
+// https/localhost가 아니면 카메라 접근이 막히므로 시작 전에 경고 표시
+if (!(location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  protocolWarning.textContent = "⚠️ 카메라는 localhost 또는 https 환경에서만 열립니다.";
+}
+
+// 상단 MacBook Neo 슬롯 10칸을 CONFIG.word 기준으로 생성 (폰트/자간/그림자는 CONFIG.font 그대로 주입)
+const WORD_GROUP_SPLIT = 7; // "MacBook"(7) / "Neo"(3) 시각적 그룹 경계 — 손 배정(LEFT_WORD.length=5)과는 다른 구분
+function buildWordSlots() {
+  wordSlotsEl.innerHTML = "";
+  CONFIG.word.forEach((ch, i) => {
+    const span = document.createElement("div");
+    span.className = "slot";
+    span.textContent = ch;
+    span.style.fontFamily = CONFIG.font.display;
+    span.style.fontWeight = CONFIG.font.fontWeight;
+    span.style.letterSpacing = CONFIG.font.slotLetterSpacing; // 예외: 슬롯은 벌려서 표시
+    span.style.textShadow = CONFIG.font.textShadow;
+    span.style.fontVariantNumeric = "tabular-nums";
+    span.style.color = CONFIG.colors.slotOff;
+    if (i === WORD_GROUP_SPLIT) span.style.marginLeft = "18px"; // "MacBook"과 "Neo" 사이 시각적 간격
+    wordSlotsEl.appendChild(span);
+  });
+}
+buildWordSlots();
+
+// 배정된 글자 개수만큼 상단 슬롯을 slotOn 색으로, 나머지는 slotOff로 표시 (왼손 APPLE 5칸 / 오른손 NEO 3칸 별도 채움)
+function updateWordSlots(leftCount, rightCount) {
+  // 완성 연출(암전/정적/reveal) 중이거나 캐릭터가 나와 있는 동안은 진행 상황 슬롯이
+  // 더 이상 의미가 없으니 숨김 (완전히 idle로 돌아오면 다시 보임)
+  wordSlotsEl.style.display = sceneSequence.state !== "idle" || characters.length > 0 ? "none" : "flex";
+
+  const slots = wordSlotsEl.children;
+  for (let i = 0; i < LEFT_WORD.length; i++) {
+    const active = i < leftCount;
+    slots[i].classList.toggle("active", active);
+    slots[i].style.color = active ? CONFIG.colors.slotOn : CONFIG.colors.slotOff;
+  }
+  for (let i = 0; i < RIGHT_WORD.length; i++) {
+    const active = i < rightCount;
+    slots[LEFT_WORD.length + i].classList.toggle("active", active);
+    slots[LEFT_WORD.length + i].style.color = active ? CONFIG.colors.slotOn : CONFIG.colors.slotOff;
+  }
+}
+
+// 브라우저별 카메라 권한 허용 방법 안내 (권한 거부 에러일 때만 표시)
+function cameraPermissionGuide() {
+  const ua = navigator.userAgent || "";
+  if (/Chrome|Edg/i.test(ua)) {
+    return "Chrome: 주소창 왼쪽 자물쇠(또는 카메라) 아이콘 → 사이트 설정 → 카메라를 '허용'으로 변경 후 새로고침하세요.";
+  }
+  if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) {
+    return "Safari: 메뉴 막대의 Safari → 이 웹사이트에 대한 설정 → 카메라를 '허용'으로 변경 후 새로고침하세요.";
+  }
+  if (/Firefox/i.test(ua)) {
+    return "Firefox: 주소창 왼쪽 카메라 아이콘 → 차단 해제 후 새로고침하세요.";
+  }
+  return "브라우저 주소창 근처의 카메라 권한 아이콘에서 이 사이트의 카메라 접근을 '허용'으로 바꾼 뒤 새로고침하세요.";
+}
+
+// 에러 메시지를 화면에 표시. 카메라 권한 거부(NotAllowedError 등)일 때만 브라우저별 안내를 덧붙인다.
+function showError(message, err) {
+  errorBox.style.display = "flex";
+  errorMessageEl.textContent = message;
+  const isPermissionError = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError" || err.name === "SecurityError");
+  errorGuideEl.textContent = isPermissionError ? cameraPermissionGuide() : "";
+  errorGuideEl.style.display = isPermissionError ? "" : "none";
+  startStatus.innerHTML = "";
+  startBtn.disabled = false;
+}
+
+// "다시 시도" 버튼: 에러 박스를 닫고 시작 화면으로 돌아가 다시 시도할 수 있게 함
+retryBtn.addEventListener("click", () => {
+  errorBox.style.display = "none";
+  startOverlay.style.display = "flex";
+  startBtn.disabled = false;
+  startStatus.innerHTML = "";
+});
+
+// getUserMedia로 카메라 스트림을 열고 video에 연결
+async function initCamera(videoEl) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false,
+  });
+  videoEl.srcObject = stream;
+  await new Promise((resolve) => {
+    videoEl.onloadedmetadata = () => resolve();
+  });
+  await videoEl.play();
+}
+
+// HandLandmarker(VIDEO 모드, 두 손, GPU)를 초기화
+async function initHandLandmarker() {
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm"
+  );
+  return await HandLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      delegate: "GPU",
+    },
+    runningMode: "VIDEO",
+    numHands: 2,
+  });
+}
+
+// 두 점 사이 2D 거리
+function dist2D(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+// EMA로 21개 랜드마크 좌표를 스무딩
+function smoothLandmarks(prev, raw, alpha) {
+  if (!prev) {
+    return raw.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+  }
+  return raw.map((p, i) => ({
+    x: prev[i].x + alpha * (p.x - prev[i].x),
+    y: prev[i].y + alpha * (p.y - prev[i].y),
+    z: prev[i].z + alpha * (p.z - prev[i].z),
+  }));
+}
+
+// 히스테리시스 판정값에 dwell time을 적용해 상태 급변을 억제
+function updateHysteresisDwell(state, raw, now, dwellMs) {
+  if (raw === state.extended) {
+    state.candidate = raw;
+    state.candidateSince = now;
+    return state.extended;
+  }
+  if (state.candidate !== raw) {
+    state.candidate = raw;
+    state.candidateSince = now;
+  } else if (now - state.candidateSince >= dwellMs) {
+    state.extended = raw;
+  }
+  return state.extended;
+}
+
+// 검지·중지·약지·새끼 폄/접힘 판정 (handScale로 정규화한 거리 기준)
+function detectFingerStates(landmarks, handScale, fingerStates, now) {
+  const ratios = {};
+  for (const name of ["index", "middle", "ring", "pinky"]) {
+    const tip = landmarks[TIP_INDEX[name]];
+    const ratio = dist2D(tip, landmarks[WRIST]) / handScale;
+    ratios[name] = ratio;
+    const state = fingerStates[name];
+    const raw = state.extended ? ratio > CONFIG.finger.offRatio : ratio > CONFIG.finger.onRatio;
+    updateHysteresisDwell(state, raw, now, CONFIG.dwellMs);
+  }
+  return ratios;
+}
+
+// 엄지는 가장 불안정하므로 별도 함수로 분리해 판정 (4↔17 거리 기준)
+function detectThumbState(landmarks, handScale, thumbState, now) {
+  const ratio = dist2D(landmarks[TIP_INDEX.thumb], landmarks[PINKY_MCP]) / handScale;
+  const raw = thumbState.extended ? ratio > CONFIG.thumb.offRatio : ratio > CONFIG.thumb.onRatio;
+  updateHysteresisDwell(thumbState, raw, now, CONFIG.dwellMs);
+  return ratio;
+}
+
+// 엄지-검지 꼬집기(pinch) 판정: 캐릭터를 "쥐는" 제스처로 씀 (dist(4,8)/handScale 기준).
+// 다른 판정과 반대로 거리가 "작을수록" 쥔 상태라 온/오프 부등호 방향이 뒤집혀 있다 —
+// pinch.extended === true를 "쥐고 있음(grabbing)"으로 재사용한다.
+function detectPinchState(landmarks, handScale, pinchState, now) {
+  const ratio = dist2D(landmarks[TIP_INDEX.thumb], landmarks[TIP_INDEX.index]) / handScale;
+  const raw = pinchState.extended ? ratio < CONFIG.pinch.offRatio : ratio < CONFIG.pinch.onRatio;
+  updateHysteresisDwell(pinchState, raw, now, CONFIG.dwellMs);
+  return ratio;
+}
+
+// MediaPipe의 handedness 레이블은 애매한 자세(손이 화면 중앙 근처, 정면 등)에서 프레임마다
+// 흔들릴 수 있다(같은 손이 Left↔Right로 오락가락). 레이블을 그대로 믿으면 손 하나가 한 프레임엔
+// Left로, 다음 프레임엔 Right로 잡히면서 handTimeoutMs(400ms) 동안 두 트랙 모두 "present"로
+// 남아 손가락 폄 개수가 두 배로 집계되는 버그가 생긴다(예: 손 하나만 다 펴도 게이지가 거의 100%).
+// 그래서 레이블보다 "직전 프레임 위치와 가까운 트랙"을 우선해서, 같은 손은 같은 트랙에 붙는다.
+function resolveTrackLabel(rawLabel, raw, claimedThisFrame) {
+  const rawWrist = raw[WRIST];
+  let bestLabel = null;
+  let bestDist = Infinity;
+  for (const label of Object.keys(handTracks)) {
+    if (claimedThisFrame.has(label)) continue;
+    const track = handTracks[label];
+    if (!track.present || !track.smoothed) continue;
+    const d = dist2D(rawWrist, track.smoothed[WRIST]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestLabel = label;
+    }
+  }
+  // 손 하나가 한 프레임 사이에 이보다 멀리 뛰기는 어려움 — 그 이내로 가까우면 같은 손으로 간주
+  const PROXIMITY_THRESHOLD = 0.25;
+  if (bestLabel && bestDist < PROXIMITY_THRESHOLD) return bestLabel;
+  // 위치로 못 정했으면(트랙이 비었거나 너무 멀면) 레이블을 따르되, 이미 그 레이블이 이번
+  // 프레임에 쓰였으면 남은 트랙으로 배정 (두 손이 동시에 같은 레이블로 잡히는 경우 대비)
+  if (!claimedThisFrame.has(rawLabel)) return rawLabel;
+  return Object.keys(handTracks).find((l) => !claimedThisFrame.has(l)) || rawLabel;
+}
+
+// 감지 결과를 손잡이(Left/Right) 트랙에 반영
+function processResult(result, now) {
+  const presentLabels = new Set();
+  const landmarksArr = result.landmarks || [];
+  const handednessArr = result.handednesses || [];
+
+  for (let i = 0; i < landmarksArr.length; i++) {
+    const raw = landmarksArr[i];
+    const info = handednessArr[i] && handednessArr[i][0];
+    const rawLabel = info ? info.categoryName : i === 0 ? "Left" : "Right";
+    const label = resolveTrackLabel(rawLabel, raw, presentLabels);
+    const track = handTracks[label];
+    if (!track) continue;
+
+    presentLabels.add(label);
+    track.present = true;
+    track.lastSeen = now;
+    track.smoothed = smoothLandmarks(track.smoothed, raw, CONFIG.emaAlpha);
+
+    const handScale = dist2D(track.smoothed[WRIST], track.smoothed[MIDDLE_MCP]);
+    track.handScale = handScale; // 캐릭터 크기 스케일링(카메라와의 거리 근사치)에도 재사용
+    const ratios = detectFingerStates(track.smoothed, handScale, track.fingers, now);
+    const thumbRatio = detectThumbState(track.smoothed, handScale, track.thumb, now);
+    const pinchRatio = detectPinchState(track.smoothed, handScale, track.pinch, now);
+    track.ratios = { ...ratios, thumb: thumbRatio, pinch: pinchRatio };
+  }
+
+  // 이번 프레임에 보이지 않은 손은 handTimeoutMs가 지나야 트랙을 비운다
+  for (const label of Object.keys(handTracks)) {
+    if (presentLabels.has(label)) continue;
+    const track = handTracks[label];
+    if (track.present && now - track.lastSeen > CONFIG.handTimeoutMs) {
+      track.present = false;
+    }
+  }
+}
+
+// 폄으로 판정된 모든 손가락 끝점을 화면 좌표(x=1-x)로 모음
+function collectExtendedTips() {
+  const tips = [];
+  for (const [handLabel, track] of Object.entries(handTracks)) {
+    if (!track.present || !track.smoothed) continue;
+    for (const finger of ["thumb", "index", "middle", "ring", "pinky"]) {
+      const state = finger === "thumb" ? track.thumb : track.fingers[finger];
+      if (!state.extended) continue;
+      const lm = track.smoothed[TIP_INDEX[finger]];
+      tips.push({ id: `${handLabel}-${finger}`, hand: handLabel, finger, x: 1 - lm.x, y: lm.y });
+    }
+  }
+  return tips;
+}
+
+// 화면 x좌표 기준으로 어느 손이 왼쪽/오른쪽인지 판별 (핸드니스 라벨이 아니라 실제 화면 위치)
+function groupHandsByScreenSide() {
+  const present = Object.entries(handTracks)
+    .filter(([, t]) => t.present && t.smoothed)
+    .map(([label, t]) => ({ label, x: 1 - t.smoothed[WRIST].x }));
+
+  if (present.length === 0) return { leftLabel: null, rightLabel: null };
+  if (present.length === 1) {
+    return present[0].x < 0.5
+      ? { leftLabel: present[0].label, rightLabel: null }
+      : { leftLabel: null, rightLabel: present[0].label };
+  }
+  present.sort((a, b) => a.x - b.x);
+  return { leftLabel: present[0].label, rightLabel: present[1].label };
+}
+
+// 그룹 안에서 화면 x좌표 오름차순 정렬 (minGap 미만 차이는 직전 프레임 순서로 안정화)
+function sortTipsByX(list) {
+  const sorted = list.slice().sort((a, b) => {
+    const dx = a.x - b.x;
+    if (Math.abs(dx) < CONFIG.minGap) {
+      const pa = prevOrderMap.get(a.id);
+      const pb = prevOrderMap.get(b.id);
+      if (pa !== undefined && pb !== undefined) return pa - pb;
+    }
+    return dx;
+  });
+  sorted.forEach((tip, i) => prevOrderMap.set(tip.id, i));
+  return CONFIG.reverseOrder ? sorted.reverse() : sorted;
+}
+
+// 화면 왼쪽 손 → MacBoo, 오른쪽 손 → kNeo로 각각 배정 (한 손당 최대 5개 라벨)
+function mapTipsToLetters(tips) {
+  const { leftLabel, rightLabel } = groupHandsByScreenSide();
+  const leftSorted = sortTipsByX(tips.filter((t) => t.hand === leftLabel));
+  const rightSorted = sortTipsByX(tips.filter((t) => t.hand === rightLabel));
+
+  const leftLabeled = leftSorted.slice(0, LEFT_WORD.length).map((tip, i) => ({ ...tip, letter: LEFT_WORD[i] }));
+  const rightLabeled = rightSorted.slice(0, RIGHT_WORD.length).map((tip, i) => ({ ...tip, letter: RIGHT_WORD[i] }));
+
+  return { leftLabeled, rightLabeled };
+}
+
+// CONFIG.font.textShadow('0 2px 12px rgba(0,0,0,0.5)')와 값을 맞춰 캔버스 그림자를 흉내냄
+function applyCanvasTextShadow(ctx) {
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 2;
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = "rgba(0,0,0,0.5)";
+}
+
+// Canvas 2D는 font-variant-numeric(tabular-nums)을 지원하지 않아서, 글자를 한 자씩
+// 고정 폭(현재 폰트의 '0' 폭 기준)으로 그려 숫자가 바뀌어도 폭이 흔들리지 않게 흉내낸다.
+// 호출 전에 ctx.font/fillStyle/textBaseline은 이미 설정돼 있어야 함. textAlign은 내부에서 처리.
+function fillTabularText(text, centerX, y) {
+  const digitWidth = ctx.measureText("0").width;
+  const prevAlign = ctx.textAlign;
+  ctx.textAlign = "center";
+  let x = centerX - (digitWidth * text.length) / 2 + digitWidth / 2;
+  for (const ch of text) {
+    ctx.fillText(ch, x, y);
+    x += digitWidth;
+  }
+  ctx.textAlign = prevAlign;
+}
+
+// 손 뼈대(연결선)+관절점을 영상 위에 그림. CONFIG.showHandSkeleton으로 기본 숨김(디버그/연출용).
+function drawHandSkeleton() {
+  for (const track of Object.values(handTracks)) {
+    if (!track.present || !track.smoothed) continue;
+    ctx.strokeStyle = CONFIG.colors.bone;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) {
+      const pa = track.smoothed[a], pb = track.smoothed[b];
+      ctx.moveTo((1 - pa.x) * canvas.width, pa.y * canvas.height);
+      ctx.lineTo((1 - pb.x) * canvas.width, pb.y * canvas.height);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = CONFIG.colors.landmark;
+    for (const lm of track.smoothed) {
+      ctx.beginPath();
+      ctx.arc((1 - lm.x) * canvas.width, lm.y * canvas.height, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// 폄으로 판정된 손가락 끝에 배정된 글자를 그림. 게이지가 100%(filled>=target)에 도달하면
+// 렌더 루프에서 이 함수를 아예 호출하지 않아 글자가 사라짐 (색은 명도로만 구분: 흰색 + 그림자)
+function drawFingerLetters(labeledTips) {
+  ctx.save();
+  ctx.font = `${CONFIG.font.fontWeight} 56px ${CONFIG.font.display}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = CONFIG.colors.letter;
+  applyCanvasTextShadow(ctx);
+  for (const tip of labeledTips) {
+    const px = tip.x * canvas.width;
+    const py = tip.y * canvas.height - 24;
+    ctx.fillText(tip.letter, px, py);
+  }
+  ctx.restore();
+}
+
+// 폄으로 판정된 손가락 총개수 (계통1 전용: 양손 합산, 엄지 포함, 순서 안 봄)
+function computeExtendedCount() {
+  let total = 0;
+  for (const track of Object.values(handTracks)) {
+    if (!track.present) continue;
+    total +=
+      (track.fingers.index.extended ? 1 : 0) +
+      (track.fingers.middle.extended ? 1 : 0) +
+      (track.fingers.ring.extended ? 1 : 0) +
+      (track.fingers.pinky.extended ? 1 : 0) +
+      (track.thumb.extended ? 1 : 0);
+  }
+  return total;
+}
+
+// ---- 피크 홀드: target(10)은 열 손가락 전부라 여유가 0이라, 엄지가 한 프레임만 깜빡여도
+// extendedCount가 흔들려 게이지가 바로 떨어지는 걸 막는다. 최근 peakHoldMs 구간의 "최댓값"을
+// heldCount로 유지하다가, 그 시간 동안 새 최댓값 갱신이 없으면 그제서야 현재 값으로 내려앉는다.
+const peakHoldState = { value: 0, lastPeakAt: 0 };
+function updatePeakHold(now, extendedCount) {
+  if (extendedCount >= peakHoldState.value) {
+    peakHoldState.value = extendedCount;
+    peakHoldState.lastPeakAt = now;
+  } else if (now - peakHoldState.lastPeakAt >= CONFIG.peakHoldMs) {
+    // 홀드 시간이 다 지나도록 더 높은 값이 없었다 — 손을 실제로 접은 것으로 보고 자연스럽게 내려앉음
+    peakHoldState.value = extendedCount;
+    peakHoldState.lastPeakAt = now;
+  }
+  return peakHoldState.value;
+}
+
+// 진행 중 링에 쓸 Apple Siri풍 블루→퍼플→핑크 회전 그라디언트 (미지원 브라우저는 단색 폴백)
+function gaugeGradient(cx, cy) {
+  try {
+    const g = ctx.createConicGradient(-Math.PI / 2, cx, cy);
+    g.addColorStop(0, CONFIG.colors.gaugeFillA);
+    g.addColorStop(0.33, CONFIG.colors.gaugeFillB);
+    g.addColorStop(0.66, CONFIG.colors.gaugeFillC);
+    g.addColorStop(1, CONFIG.colors.gaugeFillA);
+    return g;
+  } catch {
+    return CONFIG.colors.gaugeFillA;
+  }
+}
+
+// 게이지 중앙에 사과 로고를 그림: 이미지 로드/가공이 끝났으면 실제 로고 이미지를,
+// 아니면(로딩 중/실패) 기존 벡터 실루엣으로 폴백
+function drawAppleMark(cx, cy, size) {
+  if (!appleLogoTinted) {
+    drawAppleMarkVector(cx, cy, size);
+    return;
+  }
+  ctx.save();
+  applyCanvasTextShadow(ctx);
+  const w = size * 1.05; // 기존 벡터 로고와 화면상 크기감을 맞추기 위한 보정
+  const h = w * (appleLogoTinted.height / appleLogoTinted.width);
+  ctx.drawImage(appleLogoTinted, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
+
+// 사과 실루엣(베어문 자국 + 잎사귀)을 게이지 중앙에 그림 — 색이 아니라 명도로 구분해 흰색 사용
+// (appleLogo 이미지가 아직 로드되지 않았을 때의 폴백)
+function drawAppleMarkVector(cx, cy, size) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = CONFIG.colors.letter;
+  applyCanvasTextShadow(ctx);
+
+  // 몸통: 겹친 두 타원으로 사과 바디
+  const r = size * 0.32;
+  ctx.beginPath();
+  ctx.ellipse(-size * 0.13, size * 0.03, r * 1.05, r * 1.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.13, size * 0.03, r * 1.05, r * 1.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 오른쪽 위를 베어문 자국 (destination-out으로 파냄)
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.beginPath();
+  ctx.ellipse(size * 0.27, -size * 0.05, size * 0.14, size * 0.17, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+
+  // 잎사귀 + 줄기
+  ctx.fillStyle = CONFIG.colors.letter;
+  ctx.beginPath();
+  ctx.ellipse(size * 0.05, -size * 0.35, size * 0.12, size * 0.06, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(-size * 0.025, -size * 0.42, size * 0.05, size * 0.14);
+
+  ctx.restore();
+}
+
+// 화면 정중앙 원형 게이지: 표시%는 목표%로 매 프레임 부드럽게 tween
+function drawGauge(percent, isDone) {
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const radius = Math.min(canvas.width, canvas.height) * 0.12;
+  const lineWidth = radius * 0.18;
+
+  ctx.save();
+  ctx.lineCap = "round";
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = CONFIG.colors.gaugeTrack;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+
+  const startAngle = -Math.PI / 2;
+  const endAngle = startAngle + Math.PI * 2 * (percent / 100);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, startAngle, endAngle);
+  ctx.strokeStyle = isDone ? CONFIG.colors.gaugeDone : gaugeGradient(cx, cy);
+  ctx.shadowColor = isDone ? CONFIG.colors.gaugeDone : CONFIG.colors.gaugeFillB;
+  ctx.shadowBlur = radius * 0.32;     // 은은한 글로우 (과하지 않게)
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+
+  drawAppleMark(cx, cy - radius * 0.32, radius * 0.62);
+
+  ctx.fillStyle = CONFIG.colors.letter;
+  applyCanvasTextShadow(ctx);
+  ctx.font = `${CONFIG.font.fontWeight} ${Math.round(radius * 0.4)}px ${CONFIG.font.display}`;
+  ctx.textBaseline = "middle";
+  fillTabularText(`${Math.round(percent)}%`, cx, cy + radius * 0.32);
+  ctx.restore();
+}
+
+// 완성 트리거 발동 시 화면 플래시 + "MacBook Neo!" 텍스트를 1회 표시 후 페이드아웃
+function drawCompletionEffect(now) {
+  if (triggerState.firedAt === null) return;
+  const elapsed = now - triggerState.firedAt;
+  if (elapsed > CONFIG.completion.holdMs) {
+    triggerState.firedAt = null;
+    return;
+  }
+
+  const flashAlpha = Math.max(0, 1 - elapsed / CONFIG.completion.flashMs);
+  if (flashAlpha > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${flashAlpha * 0.6})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  if (!CONFIG.showCompleteText) return; // 플래시는 항상, 텍스트만 끌 수 있음
+
+  // reveal이 끝나자마자(elapsed=0) 텍스트가 알파 1로 뚝 튀어나오면 부자연스러워서,
+  // fadeInMs 동안 서서히 나타나게 하고(fadeIn), holdMs가 길어도(1분) 대부분은 그대로
+  // 떠 있다가 마지막 0.8초에만 페이드아웃(fadeOut) — 둘 중 더 어두운 쪽을 적용
+  const fadeIn = Math.min(1, elapsed / CONFIG.completion.fadeInMs);
+  const fadeStart = Math.max(0, CONFIG.completion.holdMs - 800);
+  const fadeOut =
+    elapsed < fadeStart ? 1 : Math.max(0, 1 - (elapsed - fadeStart) / (CONFIG.completion.holdMs - fadeStart));
+  const textAlpha = Math.min(fadeIn, fadeOut);
+
+  ctx.save();
+  ctx.globalAlpha = textAlpha;
+  ctx.fillStyle = CONFIG.colors.letter;
+  applyCanvasTextShadow(ctx);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = CONFIG.font.letterSpacing;
+  ctx.font = `${CONFIG.font.fontWeight} ${Math.round(canvas.width * 0.05)}px ${CONFIG.font.display}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const ty = canvas.height * 0.14; // 가운데 게이지가 사라진 자리 대신 화면 위쪽에 표시
+  ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
+  ctx.restore();
+}
+
+// ===================== 3단계: 완성 트리거 캐릭터 =====================
+// 완성 트리거마다 등장하는 캐릭터들의 상태 배열 (지금은 CONFIG.maxCharacters=1이라 사실상 한 마리).
+// phase: "enter"(화면 가장자리에서 걸어 들어옴) → "idle"(도착해서 가만히 서 있음, 이동 없음)
+//   ↔ "onFinger"(집게손가락 끝이 감지되는 동안 그 위에 서서 따라다님) → "exiting"(퇴장 페이드아웃) → 제거.
+// idle과 onFinger은 집게손가락 폄 여부에 따라 매 프레임 서로 오갈 수 있고, onFinger에 "막" 들어서는
+// 순간에만 pickRandomStandingFrame()으로 포즈를 새로 뽑는다.
+const characters = [];
+let nextCharacterId = 0;
+
+const CHARACTER_EXIT_MS = 500;    // 퇴장 페이드아웃 길이
+const CHARACTER_FADE_IN_MS = 200; // 등장 시작 시 알파 0→1 (걸어 들어오는 동안 살짝만)
+const FINGERTIP_FOLLOW_LERP = 0.25;    // 손가락 끝 위치를 따라갈 때 프레임당 따라붙는 비율 (0~1, 클수록 즉각 반응)
+// (c.x, c.y)는 캐릭터의 "발" 위치라, 위쪽 여백은 캐릭터 키만큼은 확보해야 머리가 안 잘림.
+// 좌우/아래는 발밑 기준이라 훨씬 좁은 여백으로도 충분함.
+const WANDER_MARGIN_X = 70;
+const WANDER_MARGIN_TOP = CONFIG.characterHeight + 20;
+const WANDER_MARGIN_BOTTOM = 40;
+
+// 서 있는 동안 보여줄 랜덤 포즈 후보 (시트의 4x4 칸 중 캐릭터와 분리된 큰 소품이 없는 칸만 추림 —
+// 책상/노트북, 강아지, 상자, 돋보기 칸은 배경 제거 시 소품까지 같이 잡히거나 어색해서 제외)
+const CHARACTER_STAND_POSES = [
+  { col: 2, row: 0 }, { col: 3, row: 0 },
+  { col: 1, row: 1 }, { col: 3, row: 1 },
+  { col: 1, row: 2 }, { col: 2, row: 2 }, { col: 3, row: 2 },
+  { col: 1, row: 3 }, { col: 2, row: 3 }, { col: 3, row: 3 },
+];
+
+// 손가락 위에 막 서게 된 순간 호출: 후보 중 하나를 랜덤으로 그 자리에서 잘라 반환.
+// 시트가 아직 안 실렸거나 추출에 실패하면 null (걷기 프레임/임시 도형으로 자연스럽게 폴백).
+function pickRandomStandingFrame() {
+  if (!characterSheetImg) return null;
+  const pose = CHARACTER_STAND_POSES[Math.floor(Math.random() * CHARACTER_STAND_POSES.length)];
+  try {
+    const { cols, rows } = CHARACTER_SHEET_GRID;
+    return extractSpriteCell(characterSheetImg, cols, rows, pose.col, pose.row);
+  } catch (e) {
+    console.warn("랜덤 포즈 추출 실패, 기존 포즈를 유지합니다.", e);
+    return null;
+  }
+}
+
+// 엄지-검지를 꼬집듯 쥔(track.pinch.extended) 손의 집게손가락 끝 좌표(화면 미러링, 0~1 정규화)와
+// handScale(카메라와의 거리 근사치, computeGrabScale에 씀)을 반환. 쥔 손이 없으면 null.
+function findFingertipTarget() {
+  let best = null;
+  let bestScale = -Infinity;
+  for (const track of Object.values(handTracks)) {
+    if (!track.present || !track.smoothed) continue;
+    if (!track.pinch.extended) continue;
+    if (track.handScale > bestScale) {
+      bestScale = track.handScale;
+      const tip = track.smoothed[TIP_INDEX.index];
+      best = { x: 1 - tip.x, y: tip.y, handScale: track.handScale };
+    }
+  }
+  return best;
+}
+
+// 꼬집은 손의 handScale을 캐릭터 크기 배율로 변환 (가까울수록 커짐)
+function computeGrabScale(handScale) {
+  const raw = handScale / CONFIG.grabScale.referenceHandScale;
+  return clamp(raw, CONFIG.grabScale.min, CONFIG.grabScale.max);
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+// max <= min이면(캔버스가 아주 작아 여백끼리 겹치는 극단적인 경우) min으로 고정해 안전하게 처리
+function randomRange(min, max) {
+  return max <= min ? min : min + Math.random() * (max - min);
+}
+
+// 화면 위/아래/왼쪽/오른쪽 중 랜덤 한 곳을 골라, 그 바깥(화면 밖)에서 안쪽의 랜덤한
+// 지점까지 걸어 들어오는 시작점/목표점을 계산. 중앙 게이지 쪽으로 너무 깊이 들어오지
+// 않도록 목표점은 각 방향 기준 안쪽 40%까지만 허용한다.
+function pickEntryPath(canvasW, canvasH) {
+  const edge = Math.floor(Math.random() * 4); // 0:위 1:오른쪽 2:아래 3:왼쪽
+  const offscreen = CONFIG.characterHeight;
+  const drift = 90; // 진행축과 수직 방향으로 살짝 어긋나게 걷도록 주는 무작위 폭
+  const minX = WANDER_MARGIN_X, maxX = canvasW - WANDER_MARGIN_X;
+  const minY = WANDER_MARGIN_TOP, maxY = canvasH - WANDER_MARGIN_BOTTOM;
+
+  if (edge === 0) { // 위에서 아래로
+    const startX = randomRange(minX, maxX);
+    return {
+      startX, startY: -offscreen,
+      targetX: clamp(startX + randomRange(-drift, drift), minX, maxX),
+      targetY: randomRange(minY, minY + (maxY - minY) * 0.4),
+    };
+  }
+  if (edge === 2) { // 아래에서 위로
+    const startX = randomRange(minX, maxX);
+    return {
+      startX, startY: canvasH + offscreen,
+      targetX: clamp(startX + randomRange(-drift, drift), minX, maxX),
+      targetY: randomRange(minY + (maxY - minY) * 0.6, maxY),
+    };
+  }
+  if (edge === 3) { // 왼쪽에서 오른쪽으로
+    const startY = randomRange(minY, maxY);
+    return {
+      startX: -offscreen, startY,
+      targetX: randomRange(minX, minX + (maxX - minX) * 0.4),
+      targetY: clamp(startY + randomRange(-drift, drift), minY, maxY),
+    };
+  }
+  // edge === 1: 오른쪽에서 왼쪽으로
+  const startY = randomRange(minY, maxY);
+  return {
+    startX: canvasW + offscreen, startY,
+    targetX: randomRange(minX + (maxX - minX) * 0.6, maxX),
+    targetY: clamp(startY + randomRange(-drift, drift), minY, maxY),
+  };
+}
+
+// 도착할수록 느려지는 이징 (걸어 들어와서 자연스럽게 멈추는 느낌)
+function easeOutSine(t) {
+  return Math.sin((t * Math.PI) / 2);
+}
+
+// 완성 트리거 발동 시 호출: CONFIG.spawnCount만큼 새 캐릭터 등장 (maxCharacters 초과분은 오래된 것부터 제거)
+function spawnCharacters(now) {
+  for (let i = 0; i < CONFIG.spawnCount; i++) {
+    while (characters.length >= CONFIG.maxCharacters) characters.shift();
+    const path = pickEntryPath(canvas.width, canvas.height);
+    const dist = Math.hypot(path.targetX - path.startX, path.targetY - path.startY);
+    characters.push({
+      id: nextCharacterId++,
+      phase: "enter",
+      spawnTime: now,
+      enterStart: now,
+      enterDuration: Math.max(600, (dist / CONFIG.enterSpeed) * 1000),
+      startX: path.startX, startY: path.startY,
+      targetX: path.targetX, targetY: path.targetY,
+      x: path.startX, y: path.startY,
+      flipX: path.targetX < path.startX, // 등장 경로는 직선이라 방향은 처음에 한 번만 정하면 됨
+      bouncePhase: Math.random() * Math.PI * 2,
+      exitStart: null,
+      alpha: 0,
+      standingFrame: null, // onFinger에 막 들어설 때 pickRandomStandingFrame()으로 채워짐
+      sizeScale: 1, // 꼬집어 쥐고 카메라에 가까이 대면 커짐 (computeGrabScale)
+    });
+  }
+}
+
+// rearm 신호(다시 완성 가능해진 순간)가 들어오면 서 있거나 손가락 위에 있는 캐릭터에게 퇴장을 지시.
+// 방금 등장해서 걸어 들어오는 중인 캐릭터는 건드리지 않고 마저 걸어오게 둔다.
+function onRearmed() {
+  const now = performance.now();
+  for (const c of characters) {
+    if (c.phase === "idle" || c.phase === "onFinger") beginExit(c, now);
+  }
+}
+
+function beginExit(c, now) {
+  c.phase = "exiting";
+  c.exitStart = now;
+}
+
+// 캐릭터 한 마리의 상태(위치/페이즈 전환)를 한 프레임만큼 갱신
+function updateCharacter(c, now, dt, canvasW, canvasH) {
+  if (c.phase === "enter") {
+    const t = Math.min(1, (now - c.enterStart) / c.enterDuration);
+    const eased = easeOutSine(t);
+    c.x = c.startX + (c.targetX - c.startX) * eased;
+    c.y = c.startY + (c.targetY - c.startY) * eased;
+    c.alpha = Math.min(1, (now - c.spawnTime) / CHARACTER_FADE_IN_MS);
+    if (t >= 1) c.phase = "idle"; // 도착하면 그 자리에 가만히 서서 대기 (계속 움직이지 않음)
+    return;
+  }
+
+  if (c.phase === "idle" || c.phase === "onFinger") {
+    const fingertip = findFingertipTarget();
+    let targetScale = 1;
+    if (fingertip) {
+      if (c.phase !== "onFinger") {
+        c.phase = "onFinger";
+        c.standingFrame = pickRandomStandingFrame(); // 손가락 위에 막 서는 순간 포즈를 새로 뽑음
+      }
+      const targetX = fingertip.x * canvasW, targetY = fingertip.y * canvasH;
+      c.flipX = targetX < c.x;
+      c.x += (targetX - c.x) * FINGERTIP_FOLLOW_LERP;
+      c.y += (targetY - c.y) * FINGERTIP_FOLLOW_LERP;
+      targetScale = computeGrabScale(fingertip.handScale); // 쥔 손이 카메라에 가까울수록 커짐
+    } else if (c.phase === "onFinger") {
+      c.phase = "idle"; // 꼬집기를 풀거나 손이 사라지면 그 자리에 내려서 다시 가만히 대기
+    }
+    c.sizeScale += (targetScale - c.sizeScale) * FINGERTIP_FOLLOW_LERP; // 안 쥐면 서서히 원래 크기로
+    // 퇴장은 armed 상태를 매 프레임 보는 게 아니라(계속 true인 동안 exitStart가 매번
+    // 갱신돼 절대 안 사라지는 버그가 남) renderLoop의 rearm "상승 엣지"에서 onRearmed()가 처리한다.
+    return;
+  }
+
+  if (c.phase === "exiting") {
+    c.sizeScale += (1 - c.sizeScale) * FINGERTIP_FOLLOW_LERP; // 퇴장 중에도 원래 크기로 서서히 복귀
+    const elapsed = now - c.exitStart;
+    c.alpha = Math.max(0, 1 - elapsed / CHARACTER_EXIT_MS);
+    if (elapsed >= CHARACTER_EXIT_MS) c.phase = "removed";
+  }
+}
+
+// 스프라이트 이미지가 없을 때(로딩 전/실패) 쓰는 임시 도형: 둥근 몸 + 눈 두 개.
+// drawCharacter와 같은 좌표계(발이 (0,0), 위로 그려짐)를 맞춰서 실제 스프라이트로 교체돼도 위치가 안 튐.
+function drawCharacterFallback(height) {
+  const r = height * 0.42;
+  ctx.save();
+  ctx.fillStyle = CONFIG.colors.letter;
+  ctx.beginPath();
+  ctx.ellipse(0, -r, r, r * 1.05, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#111";
+  const eyeOffsetX = r * 0.35, eyeY = -r * 1.15, eyeR = r * 0.12;
+  ctx.beginPath();
+  ctx.arc(-eyeOffsetX, eyeY, eyeR, 0, Math.PI * 2);
+  ctx.arc(eyeOffsetX, eyeY, eyeR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// 걷기 2프레임(서기/걷기)을 bounce 타이밍에 맞춰 번갈아 반환. 한 번 통통 튈 때 한 걸음씩
+// 내딛는 것처럼 보이도록 bounce와 같은 주기를 공유한다. 로드 전/실패면 null.
+function pickWalkFrame(now, bouncePhase) {
+  if (!characterSpriteState.loaded) return null;
+  const bounceT = (now / 1000) * CONFIG.bounceSpeed * Math.PI * 2 + bouncePhase;
+  return Math.sin(bounceT) >= 0 ? walkSpriteCanvas : idleSpriteCanvas;
+}
+
+// 캐릭터 페이즈별로 어느 프레임을 그릴지 결정.
+// enter: 걷기 2프레임 번갈아. onFinger: 서는 순간 뽑은 랜덤 포즈 고정. 그 외(idle/exiting): 기본 서기 포즈.
+function currentFrame(c, now) {
+  if (c.phase === "enter") return pickWalkFrame(now, c.bouncePhase);
+  if (c.phase === "onFinger" && c.standingFrame) return c.standingFrame;
+  return idleSpriteCanvas;
+}
+
+// 캐릭터 한 마리를 그림. (c.x, c.y)가 발 위치, 그 위로 이미지를 그려 올린다.
+// 걸어 들어오는 동안(enter)만 통통 튀고, 서 있거나 손가락 위에 있을 땐 가만히 있는다.
+function drawCharacter(c, now) {
+  const frame = currentFrame(c, now);
+  const drawHeight = CONFIG.characterHeight * (c.sizeScale || 1); // 꼬집어 쥔 손이 카메라에 가까울수록 커짐
+  const drawWidth = frame ? drawHeight * (frame.width / frame.height) : drawHeight * 0.8;
+
+  let bounceY = 0;
+  if (c.phase === "enter") {
+    const bounceT = (now / 1000) * CONFIG.bounceSpeed * Math.PI * 2 + c.bouncePhase;
+    bounceY = -Math.abs(Math.sin(bounceT)) * CONFIG.bounceHeight;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, c.alpha));
+  ctx.translate(c.x, c.y + bounceY);
+  if (c.flipX) ctx.scale(-1, 1);
+
+  if (frame) {
+    ctx.drawImage(frame, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+  } else {
+    drawCharacterFallback(drawHeight);
+  }
+  ctx.restore();
+}
+
+// 매 프레임: 캐릭터들을 갱신하고 그림. drawHandSkeleton/drawFingerLetters(손 오버레이) 다음,
+// drawGauge 이전에 호출되어 손 오버레이보다는 위, 중앙 게이지/완성 이펙트보다는 아래 레이어에 그려진다.
+function updateAndDrawCharacters(now, dt) {
+  if (characters.length === 0) return;
+
+  for (let i = characters.length - 1; i >= 0; i--) {
+    const c = characters[i];
+    updateCharacter(c, now, dt, canvas.width, canvas.height);
+    if (c.phase === "removed") {
+      characters.splice(i, 1);
+      continue;
+    }
+    drawCharacter(c, now);
+  }
+}
+
+// ===================== 4B-lite: macOS 데스크탑 UI (메뉴바 + 독) =====================
+// 세그멘테이션 없음 — 웹캠 영상은 그대로 두고 그 위에 그린다. 게이지/트리거/래치/연출
+// 시퀀스의 판정 로직은 건드리지 않고, sceneSequence/characters 상태를 "읽기"만 한다.
+const uiState = { alpha: 0 };
+const UI_ALPHA_LERP = 0.12; // 메뉴바/독 알파가 목표값에 프레임당 얼마나 따라붙는지 (gaugeTweenSpeed와 같은 패턴)
+
+// 매 프레임 메뉴바/독이 향해야 할 목표 알파(0~1)를 계산.
+// - idle/fadeOut/hold: 0 (완전히 없음)
+// - reveal: uiFadeInStart 이후 진행률을 그대로 알파로 사용 (슬라이드업+페이드인)
+// - active: 캐릭터의 alpha(이미 검증된 등장/퇴장 커브)를 그대로 따라감 —
+//   이러면 rearm으로 캐릭터가 퇴장할 때 UI도 자동으로 같이 페이드아웃된다.
+function computeUiTargetAlpha(now) {
+  const s = sceneSequence;
+  if (s.state === "reveal") {
+    const seq = CONFIG.sequence;
+    const t = (now - s.phaseStart) / seq.revealMs;
+    const denom = Math.max(0.0001, 1 - CONFIG.uiFadeInStart);
+    return clamp((t - CONFIG.uiFadeInStart) / denom, 0, 1);
+  }
+  if (s.state === "active") {
+    if (characters.length === 0) return 0;
+    return Math.max(...characters.map((c) => c.alpha));
+  }
+  return 0; // idle / fadeOut / hold
+}
+
+// 실제 현재 시각을 한국식 "오후 3:24" 포맷으로
+function formatKoreanClock(date) {
+  let h = date.getHours();
+  const period = h < 12 ? "오전" : "오후";
+  h = h % 12;
+  if (h === 0) h = 12;
+  const m = String(date.getMinutes()).padStart(2, "0");
+  return `${period} ${h}:${m}`;
+}
+
+// 둥근 사각형 경로 (roundRect 미지원 브라우저는 일반 사각형으로 폴백)
+function roundRectPath(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+// CSS backdrop-filter 없이 frosted glass를 흉내내는 캔버스 트릭:
+// 이미 그려진 픽셀(웹캠+손 오버레이)을 blur 필터로 자기 자신 위에 다시 그린 뒤
+// 반투명 흰색을 덮고, 얇은 테두리+은은한 그림자로 유리 패널처럼 보이게 한다.
+function drawFrostedGlass(x, y, w, h, radius) {
+  ctx.save();
+  roundRectPath(x, y, w, h, radius);
+  ctx.clip();
+  try {
+    ctx.filter = "blur(18px)";
+    // 클립 경계에서 블러가 비치 않도록 여유를 두고 넓게 다시 그림
+    ctx.drawImage(canvas, x - 24, y - 24, w + 48, h + 48, x - 24, y - 24, w + 48, h + 48);
+  } catch {
+    // 미지원 브라우저는 블러 없이 반투명 패널만 적용
+  }
+  ctx.filter = "none";
+  // 실제 macOS 메뉴바/독처럼 어둡게 틴트된 유리 위에 흰 텍스트/아이콘을 얹는다.
+  // (밝은 유리+어두운 텍스트는 웹캠처럼 밝기를 예측할 수 없는 배경에서는 가독성이 들쭉날쭉해서
+  //  항상 어두운 유리+흰 텍스트로 고정 — 나머지 UI(글자, 게이지)와 톤도 일치함)
+  ctx.fillStyle = "rgba(16,16,20,0.4)";
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.restore();
+
+  ctx.save();
+  roundRectPath(x, y, w, h, radius);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.22)"; // 유리 테두리 하이라이트
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 16;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 상단 메뉴바: 애플 마크 + 볼드 앱 이름 + 장식 메뉴, 오른쪽 배터리·와이파이·검색·제어센터 아이콘 + 시계
+// (실제 macOS 스크린샷 참고: 어두운 유리 위에 흰 텍스트/아이콘, 오른쪽은 배터리→와이파이→검색→
+//  제어센터→시계 순으로 화면 끝을 향해 배치됨)
+function drawMenuBar(alpha) {
+  const h = CONFIG.menuBarHeight;
+  const slideY = (1 - alpha) * 12; // 아래에서 위로 슬라이드업
+  const textColor = CONFIG.colors.letter; // 흰색 — 나머지 UI와 톤 통일
+  const dimColor = "rgba(255,255,255,0.65)";
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(0, slideY);
+  drawFrostedGlass(0, 0, canvas.width, h, 0);
+
+  const cy = h / 2;
+  const pad = 14;
+  let x = pad;
+
+  // 애플 마크: 게이지 중앙에 쓰는 것과 같은 실루엣을 재사용 (fill=CONFIG.colors.letter라 흰색 그대로 맞음)
+  drawAppleMark(x + h * 0.2, cy, h * 0.56);
+  x += h * 0.44;
+
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = `${CONFIG.font.uiFontWeight} ${Math.round(h * 0.46)}px ${CONFIG.font.ui}`;
+  ctx.fillStyle = textColor;
+  ctx.fillText("MacBook Neo", x, cy);
+  x += ctx.measureText("MacBook Neo").width + 20;
+
+  ctx.font = `400 ${Math.round(h * 0.42)}px ${CONFIG.font.ui}`;
+  ctx.fillStyle = dimColor;
+  for (const item of ["File", "Edit", "View", "Go", "Window", "Help"]) {
+    ctx.fillText(item, x, cy);
+    x += ctx.measureText(item).width + 16;
+  }
+
+  // 오른쪽: 화면 끝에서부터 시계 → 제어센터 → 검색 → 와이파이 → 배터리 순으로 안쪽으로 배치
+  const clockText = formatKoreanClock(new Date());
+  ctx.font = `500 ${Math.round(h * 0.4)}px ${CONFIG.font.ui}`;
+  ctx.fillStyle = textColor;
+  const digitWidth = ctx.measureText("0").width;
+  const clockWidth = digitWidth * clockText.length;
+  let rx = canvas.width - pad - clockWidth / 2;
+  fillTabularText(clockText, rx, cy);
+  rx -= clockWidth / 2 + 18;
+
+  ctx.strokeStyle = textColor;
+  ctx.fillStyle = textColor;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // 제어센터: 위아래로 겹친 토글 바 두 개
+  const ccW = h * 0.34, ccH = h * 0.13;
+  ctx.lineWidth = Math.max(1.1, h * 0.05);
+  roundRectPath(rx - ccW / 2, cy - ccH - h * 0.05, ccW, ccH, ccH / 2);
+  ctx.stroke();
+  roundRectPath(rx - ccW / 2, cy + h * 0.05 - ccH, ccW, ccH, ccH / 2);
+  ctx.stroke();
+  rx -= ccW + h * 0.5;
+
+  // 검색: 돋보기
+  const searchR = h * 0.18;
+  ctx.lineWidth = Math.max(1.2, h * 0.06);
+  ctx.beginPath();
+  ctx.arc(rx - searchR * 0.35, cy - searchR * 0.35, searchR * 0.7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(rx - searchR * 0.35 + searchR * 0.5, cy - searchR * 0.35 + searchR * 0.5);
+  ctx.lineTo(rx + searchR * 0.35, cy + searchR * 0.35);
+  ctx.stroke();
+  rx -= searchR * 2 + h * 0.45;
+
+  // 와이파이: 동심 호 3단
+  ctx.lineWidth = Math.max(1.2, h * 0.055);
+  const wifiR = h * 0.22;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(rx, cy + wifiR * 0.35, wifiR * (0.4 + i * 0.3), Math.PI * 1.25, Math.PI * 1.75);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(rx, cy + wifiR * 0.35, wifiR * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  rx -= wifiR * 2 + h * 0.5;
+
+  // 배터리: 바디 윤곽 + 양극 돌기 + 내부 채움
+  const battW = h * 0.62, battH = h * 0.34;
+  const bx = rx - battW, by = cy - battH / 2;
+  ctx.lineWidth = 1.4;
+  roundRectPath(bx, by, battW, battH, 2.5);
+  ctx.stroke();
+  ctx.fillRect(bx + battW + 2, cy - battH * 0.18, 2, battH * 0.36);
+  ctx.fillRect(bx + 2, by + 2, battW - 4, battH - 4);
+
+  ctx.restore();
+}
+
+// 둥근 사각형(squircle 근사) 그라디언트 아이콘 하나
+function drawDockIcon(cx, cy, size, icon, running) {
+  const r = size * 0.28;
+  ctx.save();
+  roundRectPath(cx - size / 2, cy - size / 2, size, size, r);
+  const g = ctx.createLinearGradient(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+  g.addColorStop(0, icon.color1);
+  g.addColorStop(1, icon.color2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+
+  if (running) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    ctx.arc(cx, cy + size / 2 + size * 0.16, size * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// 하단 독: 실제 macOS 데스크탑 사진(dockPhotoImg)을 캔버스 폭에 맞춰 길게 그림.
+// 참고 스크린샷 비율 그대로 dockWidthRatio만큼 넓게, dockHeight를 넘지 않게 캡. 둥근 모서리로 클립해서
+// 크롭 경계의 배경 조각을 가려낸다. 이미지 로드 전/실패 시엔 drawDockFallback으로 대체.
+function drawDock(alpha) {
+  if (!dockPhotoImg) {
+    drawDockFallback(alpha);
+    return;
+  }
+
+  const aspect = dockPhotoImg.naturalWidth / dockPhotoImg.naturalHeight;
+  let dockW = canvas.width * CONFIG.dockWidthRatio;
+  let dockH = dockW / aspect;
+  if (dockH > CONFIG.dockHeight) {
+    dockH = CONFIG.dockHeight;
+    dockW = dockH * aspect;
+  }
+  const dockX = (canvas.width - dockW) / 2;
+  const slideY = (1 - alpha) * 12; // 아래에서 위로 슬라이드업
+  const dockY = canvas.height - CONFIG.dockBottomGap - dockH + slideY;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  roundRectPath(dockX, dockY, dockW, dockH, dockH * 0.32);
+  ctx.clip();
+  ctx.drawImage(dockPhotoImg, dockX, dockY, dockW, dockH);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  roundRectPath(dockX, dockY, dockW, dockH, dockH * 0.32);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 16;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// dockPhotoImg 로드 전/실패 시 폴백: 반투명 유리 컨테이너 안에 그라디언트 squircle 아이콘 + 구분선
+function drawDockFallback(alpha) {
+  const icons = CONFIG.dockIcons;
+  if (icons.length === 0) return;
+
+  const iconSize = CONFIG.dockHeight * 0.62;
+  const gap = iconSize * 0.35;
+  const dividerGap = iconSize * 0.5;
+  const count = icons.length;
+  const contentWidth = iconSize * count + gap * (count - 1) + dividerGap; // 마지막 아이콘 앞에 구분선 하나
+  const padX = iconSize * 0.4;
+  const dockW = contentWidth + padX * 2;
+  const dockH = CONFIG.dockHeight;
+  const dockX = (canvas.width - dockW) / 2;
+  const slideY = (1 - alpha) * 12; // 아래에서 위로 슬라이드업
+  const dockY = canvas.height - CONFIG.dockBottomGap - dockH + slideY;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  drawFrostedGlass(dockX, dockY, dockW, dockH, dockH * 0.4);
+
+  const cy = dockY + dockH / 2;
+  let x = dockX + padX + iconSize / 2;
+  icons.forEach((icon, i) => {
+    const running = i < 2; // 실행 중 표시는 앞의 1~2개만
+    drawDockIcon(x, cy, iconSize, icon, running);
+    x += iconSize + gap;
+    if (i === count - 3) {
+      // 마지막 두 아이콘(Downloads+Trash) 앞에 구분선 — 참고 스크린샷처럼 둘을 한 그룹으로 묶음
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x - gap / 2, cy - iconSize * 0.42);
+      ctx.lineTo(x - gap / 2, cy + iconSize * 0.42);
+      ctx.stroke();
+      ctx.restore();
+      x += dividerGap - gap;
+    }
+  });
+  ctx.restore();
+}
+
+// FPS 계산용: 최근 1초간 렌더된 프레임 수를 센다
+function updateFps(now) {
+  fpsFrameTimes.push(now);
+  const cutoff = now - 1000;
+  while (fpsFrameTimes.length && fpsFrameTimes[0] < cutoff) fpsFrameTimes.shift();
+  return fpsFrameTimes.length;
+}
+
+// 단어 배열 대비 현재까지 채워진 글자를 "A P _ _ _" 형태 문자열로 표시
+function formatWordProgress(word, labeled) {
+  return word.map((ch, i) => (i < labeled.length ? labeled[i].letter : "_")).join(" ");
+}
+
+// 항상 보이는 디버그 패널: FPS, 손 개수, 거리값, 폄 총개수, 글자 순서, 게이지/트리거 상태
+function drawDebug(fps, leftLabeled, rightLabeled, extendedCount, heldCount, filled, targetPercent) {
+  if (!CONFIG.showDebugPanel) return; // 기본 숨김 상태에선 문자열 조립도 스킵
+  const lines = [];
+  lines.push(`FPS: ${fps}`);
+
+  let handCount = 0;
+  for (const [label, track] of Object.entries(handTracks)) {
+    if (!track.present) {
+      lines.push(`[${label}] 미검출`);
+      continue;
+    }
+    handCount++;
+    const r = track.ratios;
+    const fmt = (v) => (v === undefined ? "—" : v.toFixed(2));
+    const fingersExtended =
+      (track.fingers.index.extended ? 1 : 0) +
+      (track.fingers.middle.extended ? 1 : 0) +
+      (track.fingers.ring.extended ? 1 : 0) +
+      (track.fingers.pinky.extended ? 1 : 0) +
+      (track.thumb.extended ? 1 : 0);
+    lines.push(
+      `[${label}] idx=${fmt(r.index)} mid=${fmt(r.middle)} ring=${fmt(r.ring)} pinky=${fmt(r.pinky)} thumb=${fmt(r.thumb)}  (폄 ${fingersExtended})`
+    );
+    lines.push(
+      `  pinch=${fmt(r.pinch)} (쥠: ${track.pinch.extended ? "예" : "아니오"})  handScale=${track.handScale.toFixed(3)}`
+    );
+  }
+
+  lines.splice(1, 0, `인식된 손 개수: ${handCount}`);
+  // 피크 홀드가 실제로 작동하는지 눈으로 볼 수 있게 원값(extendedCount)과 홀드값(heldCount)을 나란히 표시
+  lines.push(`extendedCount: ${extendedCount}   heldCount(피크 홀드): ${heldCount}`);
+  lines.push(`filled: ${filled} / ${CONFIG.target}   목표 게이지: ${targetPercent.toFixed(0)}%`);
+  lines.push(`armed: ${triggerState.armed}   발동 횟수: ${triggerState.triggerCount}`);
+  lines.push(`MacBoo(왼손): ${formatWordProgress(LEFT_WORD, leftLabeled)}`);
+  lines.push(`kNeo(오른손): ${formatWordProgress(RIGHT_WORD, rightLabeled)}`);
+
+  const spriteStatus = characterSpriteState.loaded
+    ? "로드됨"
+    : characterSpriteState.failed
+    ? "실패(임시 도형 사용 중)"
+    : "로딩 중(임시 도형 사용 중)";
+  lines.push(`캐릭터 스프라이트: ${spriteStatus}  경로: ${characterSpriteState.path}`);
+  if (characterSpriteState.naturalWidth) {
+    lines.push(`  원본 해상도: ${characterSpriteState.naturalWidth}x${characterSpriteState.naturalHeight}`);
+  }
+  const phaseCounts = characters.reduce((acc, c) => {
+    acc[c.phase] = (acc[c.phase] || 0) + 1;
+    return acc;
+  }, {});
+  const phaseSummary = Object.entries(phaseCounts).map(([p, n]) => `${p}:${n}`).join(" ") || "없음";
+  lines.push(`캐릭터 수: ${characters.length} / ${CONFIG.maxCharacters}  (${phaseSummary})`);
+  lines.push(`꼬집어 쥔 손 감지: ${findFingertipTarget() ? "예" : "아니오"}`);
+
+  const seqProgress = sequenceProgress(performance.now());
+  const seqProgressText = seqProgress === null ? "" : `  진행률: ${Math.min(100, Math.max(0, seqProgress * 100)).toFixed(0)}%`;
+  lines.push(`연출 시퀀스 state: ${sceneSequence.state}${seqProgressText}`);
+
+  debugEl.textContent = lines.join("\n");
+}
+
+// 캔버스 내부 픽셀 크기를 설정.
+// 예전엔 video의 원본 해상도(예: 1280x720)를 그대로 썼는데, 그걸 화면 전체 크기로
+// CSS가 늘려 그리다 보니(특히 Retina처럼 devicePixelRatio > 1인 화면) 글자/로고가
+// 뭉개져 보였음. 그래서 "실제 화면에 표시되는 CSS 박스 크기 × devicePixelRatio"를
+// 기준으로 해상도를 잡되, video와 종횡비는 그대로 맞춰서 object-fit:cover가
+// video/canvas 양쪽에서 동일하게 잘리도록 함.
+function resizeCanvasToVideo() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const videoAspect = (video.videoWidth || 16) / (video.videoHeight || 9);
+  const boxAspect = rect.width / rect.height;
+
+  let width, height;
+  if (boxAspect > videoAspect) {
+    width = rect.width * dpr;
+    height = width / videoAspect;
+  } else {
+    height = rect.height * dpr;
+    width = height * videoAspect;
+  }
+  canvas.width = Math.round(width) || 1280;
+  canvas.height = Math.round(height) || 720;
+}
+
+// 창 크기가 바뀌면(리사이즈, 화면 회전 등) 캔버스 해상도도 다시 계산
+window.addEventListener("resize", () => {
+  if (running) resizeCanvasToVideo();
+});
+
+// requestAnimationFrame 루프: 같은 timestamp로 detectForVideo를 두 번 호출하지 않도록 currentTime 변화만 추론
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!running) return;
+
+  const now = performance.now();
+  const dt = lastFrameTime === null ? 1 / 60 : Math.min(0.1, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  const fps = updateFps(now);
+
+  if (video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const result = handLandmarker.detectForVideo(video, now);
+    processResult(result, now);
+  }
+
+  // 계통 1: 개수만으로 게이지·트리거 판정 (순서 안 봄). extendedCount 원값 대신 피크 홀드로
+  // 다듬은 heldCount를 씀 — target(10)은 여유가 0이라 한 프레임 흔들림에도 게이지가 떨어지면 안 됨.
+  const extendedCount = computeExtendedCount();
+  const heldCount = updatePeakHold(now, extendedCount);
+  const filled = Math.min(heldCount, CONFIG.target);
+  const targetPercent = (filled / CONFIG.target) * 100;
+  gaugeState.displayedPercent += (targetPercent - gaugeState.displayedPercent) * CONFIG.gaugeTweenSpeed;
+
+  // sceneSequence.state === "idle"일 때만 새로 발동 — 암전/정적/reveal 재생 중엔 새 발동 무시
+  // (손을 다시 폈다 접었다 해도 이미 도는 시퀀스가 끊기거나 겹치지 않음)
+  const isComplete = CONFIG.requireExact
+    ? filled === CONFIG.target
+    : filled >= CONFIG.target - CONFIG.tolerance; // tolerance=0이면 기존과 동일(정확히 target)
+  if (isComplete && triggerState.armed && sceneSequence.state === "idle") {
+    triggerState.armed = false;
+    triggerState.triggerCount++;
+    sceneSequence.characterSpawned = false;
+    if (CONFIG.skipIntro) {
+      // 개발 중 테스트용: 암전/정적/reveal 건너뛰고 바로 캐릭터 등장
+      triggerState.firedAt = now;
+      spawnCharacters(now);
+      sceneSequence.state = "active";
+      sceneSequence.characterSpawned = true;
+    } else {
+      sceneSequence.state = "fadeOut";
+    }
+    sceneSequence.phaseStart = now;
+  }
+  const wasArmed = triggerState.armed;
+  if (filled < CONFIG.rearmThreshold) { // filled는 heldCount 기반 — 피크 홀드가 풀린 뒤에야 rearm됨
+    triggerState.armed = true;
+  }
+  if (!wasArmed && triggerState.armed) {
+    onRearmed(); // 서 있거나 손가락 위에 있는 캐릭터에게 rearm 신호 전달 (트리거 로직 자체는 안 건드림)
+  }
+  updateSceneSequence(now); // fadeOut → hold → reveal → active 진행 (캐릭터 등장 타이밍 포함)
+
+  // 계통 2: x정렬 라벨은 표시 전용, 트리거에 관여 안 함
+  const tips = collectExtendedTips();
+  const { leftLabeled, rightLabeled } = mapTipsToLetters(tips);
+
+  // Phase 1~3(암전/정적/reveal) 동안은 손 랜드마크·게이지·완성 텍스트를 그리지 않음
+  // (연출에 집중, 화면이 지저분해지는 걸 막음). 캐릭터는 reveal 중반부터 그 위로 등장.
+  const showNormalOverlay = sceneSequence.state === "idle" || sceneSequence.state === "active";
+
+  // 메뉴바/독 알파: reveal 진행률 또는 캐릭터 alpha를 그대로 따라감 (읽기만 함, 시퀀스/트리거 로직은 안 건드림)
+  const uiTargetAlpha = computeUiTargetAlpha(now);
+  uiState.alpha += (uiTargetAlpha - uiState.alpha) * UI_ALPHA_LERP;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height); // 매 프레임 항상 지움 (그 후 필요한 것만 새로 그림)
+  if (showNormalOverlay && CONFIG.showHandSkeleton) drawHandSkeleton();
+  // 게이지가 100%(filled>=target)에 도달한 뒤로는 손가락 글자를 그리지 않음
+  if (showNormalOverlay && filled < CONFIG.target) drawFingerLetters([...leftLabeled, ...rightLabeled]);
+  // 레이어 순서: 웹캠 → 손 랜드마크/글자 → 메뉴바·독 → 캐릭터 → 게이지
+  if (CONFIG.showMenuBar && uiState.alpha > 0.001) drawMenuBar(uiState.alpha);
+  if (CONFIG.showDock && uiState.alpha > 0.001) drawDock(uiState.alpha);
+  updateAndDrawCharacters(now, dt); // 손 오버레이 위, 중앙 게이지/완성 이펙트 아래 레이어
+  // 캐릭터가 나와 있는 동안은 가운데 게이지(로딩 화면)를 숨김 — 100% 찍고 캐릭터가
+  // 등장하는 순간부터 캐릭터가 완전히 사라질 때까지는 진행률을 다시 보여줄 필요가 없음
+  if (showNormalOverlay && characters.length === 0) drawGauge(gaugeState.displayedPercent, filled >= CONFIG.target);
+  if (showNormalOverlay) drawCompletionEffect(now);
+  drawSequenceOverlay(now); // 암전/정적/reveal 검은 오버레이 (idle/active일 땐 아무것도 안 그림)
+  updateWordSlots(leftLabeled.length, rightLabeled.length);
+  drawDebug(fps, leftLabeled, rightLabeled, extendedCount, heldCount, filled, targetPercent);
+}
+
+// startStatus에 스피너 + 문구를 함께 표시 (모델 로딩은 수 MB라 첫 로딩에 몇 초 걸리므로 진행 중임을 알림)
+function setLoadingStatus(text) {
+  startStatus.innerHTML = "";
+  const spinner = document.createElement("span");
+  spinner.className = "spinner";
+  const label = document.createElement("span");
+  label.textContent = text;
+  startStatus.appendChild(spinner);
+  startStatus.appendChild(label);
+}
+
+// "카메라 시작" 버튼: 카메라 → 모델 순으로 초기화하고 실패 시 에러 표시
+startBtn.addEventListener("click", async () => {
+  startBtn.disabled = true;
+  setLoadingStatus("카메라 준비 중...");
+
+  try {
+    await initCamera(video);
+  } catch (e) {
+    showError(`카메라를 시작할 수 없습니다: ${e.message || e}`, e);
+    return;
+  }
+
+  setLoadingStatus("손 인식 모델 로딩 중... (첫 로딩은 몇 초 걸릴 수 있어요)");
+  try {
+    handLandmarker = await initHandLandmarker();
+  } catch (e) {
+    showError(`손 인식 모델 로딩에 실패했습니다: ${e.message || e}`, e);
+    return;
+  }
+
+  resizeCanvasToVideo();
+  startOverlay.style.display = "none";
+  running = true;
+});
+
+// 'D' 키로 디버그 패널을 켜고 끔 (배포 기본값은 숨김: CONFIG.showDebugPanel = false)
+window.addEventListener("keydown", (e) => {
+  if (e.key === "d" || e.key === "D") {
+    CONFIG.showDebugPanel = !CONFIG.showDebugPanel;
+    debugEl.style.display = CONFIG.showDebugPanel ? "" : "none";
+  }
+});
+
+requestAnimationFrame(renderLoop);
+</script>
+</body>
+</html>
