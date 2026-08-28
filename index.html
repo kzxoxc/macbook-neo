@@ -224,7 +224,7 @@
   <pre id="debugPanel">대기 중...</pre>
 
   <div id="startOverlay">
-    <h1>APPLE NEO</h1>
+    <h1>Hello</h1>
     <div id="startInstructions">
       <p>웹캠에 양손을 비추고 손가락 10개를 모두 펴면 "MacBook Neo"가 완성됩니다.</p>
       <p>왼손은 화면 왼쪽, 오른손은 화면 오른쪽에 두면 인식이 더 잘 됩니다.</p>
@@ -267,21 +267,17 @@ const CONFIG = {
     offRatio: 0.6,                 // 이 값 미만이면 엄지 "접힘" 해제
   },
   pinch: {
-    // 손을 그냥 들기만 해도 반응할 만큼 헐거웠던 값(0.35/0.55)을 낮춤 — 엄지·검지 끝이
-    // 실제로 거의 맞닿아야만 "쥠"으로 잡히게 함. 그래도 안 맞으면 디버그 패널의 pinch= 숫자를
-    // 보면서(평소 편 손 값, 진짜 꼬집었을 때 값을 확인) 그 사이로 재조정할 것.
-    // 엄지·검지 끝이 실제로 거의 맞닿아야만("꾹" 집는 느낌) 인식되도록 좁힌 값.
-    // 너무 쉽게 잡힌다면(손가락이 그냥 가까워지기만 해도 잡힘) onRatio를 더 낮추고,
-    // 반대로 잘 안 잡히면 디버그 패널의 pinch= 숫자(평소 벌린 값 vs 진짜 집었을 때 값)를
-    // 보면서 그 사이로 올릴 것.
-    onRatio: 0.1,                  // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
-    offRatio: 0.2,                 // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
+    // 이전 값(0.1/0.2/1.05)이 너무 빡빡해서 실제로 꼬집어도 잘 안 잡히는 문제가 생겨
+    // 살짝 다시 완화. 그래도 안 맞으면 디버그 패널의 pinch=/idx= 숫자(평소 편 손 값,
+    // 진짜 꼬집었을 때 값)를 보면서 그 사이로 재조정할 것.
+    onRatio: 0.13,                 // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
+    offRatio: 0.23,                // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
     // 주먹도 엄지-검지 끝 거리가 가까워서 위 onRatio/offRatio만으로는 "진짜 꼬집기"와
     // "그냥 주먹 쥔 손"을 구분하지 못한다(둘 다 손가락이 접혀 끝점끼리 가까움). 그래서
     // 검지가 어느 정도 펴져 있을 때만("집게" 모양) 꼬집기로 인정하도록 검지 ratio(폄 판정과
     // 같은 dist(8,0)/handScale) 최소값을 추가로 요구한다 — 주먹(실측 0.5~0.6)보다는 크고
     // 완전히 편 상태(1.3+)보다는 낮은 값. 디버그 패널의 idx= 숫자를 보면서 재조정할 것.
-    minIndexRatio: 1.05,
+    minIndexRatio: 0.95,
   },
   emaAlpha: 0.4,                  // 랜드마크 좌표 스무딩 계수
   dwellMs: 100,                   // 폄/접힘 상태가 이 시간 이상 유지돼야 확정
@@ -338,15 +334,17 @@ const CONFIG = {
   // ---- 완성 후: 손 흔들기(인사) 시 텍스트 전환 + 이모지 비 ----
   greeting: {
     text: "Hello Neo!",            // 손 흔들면 "MacBook Neo!"에서 이 텍스트로 크로스페이드 전환
-    morphMs: 700,                  // 전환(크로스페이드)에 걸리는 시간 — "사르르" 바뀌는 느낌
+    morphMs: 800,                  // 전환(크로스페이드)에 걸리는 시간 — "사르르" 바뀌는 느낌
+    holdMs: 10000,                 // "Hello Neo!"를 유지하는 시간(ms) — 이후 자동으로 "MacBook Neo!"로 되돌아감
     emoji: "👋",
-    emojiCount: 26,                // 한 번 트리거될 때 떨어지는 이모지 개수
+    emojiCount: 46,                // 한 번 트리거될 때 떨어지는 이모지 개수 (기존보다 더 풍성하게)
   },
   wave: {
-    historyMs: 1200,               // 이 시간 동안의 손목 x좌표 이동을 보고 "흔드는 중"인지 판단
-    minReversals: 3,               // 이 정도 좌우 방향 전환이 있어야 흔들기로 인정
-    minAmplitude: 0.06,            // 그 구간 동안의 좌우 이동 폭(정규화 좌표) 최소값 — 미세한 떨림 무시
-    cooldownMs: 4000,               // 한 번 트리거된 뒤 다시 트리거 가능해지기까지 최소 간격
+    // 반응이 느리다는 피드백으로 관찰 구간/필요 반전 횟수를 줄여 더 빨리 인식하게 함
+    historyMs: 700,                // 이 시간 동안의 손목 x좌표 이동을 보고 "흔드는 중"인지 판단
+    minReversals: 2,               // 이 정도 좌우 방향 전환이 있어야 흔들기로 인정
+    minAmplitude: 0.05,            // 그 구간 동안의 좌우 이동 폭(정규화 좌표) 최소값 — 미세한 떨림 무시
+    cooldownMs: 2500,               // 한 번 트리거된 뒤 다시 트리거 가능해지기까지 최소 간격
   },
 
   // ---- 4A단계: 완성 시 암전→정적→reveal 전환 연출 ----
@@ -1138,28 +1136,46 @@ function drawHandSkeleton() {
 
 // 폄으로 판정된 손가락 끝에 배정된 글자를 그림. 게이지가 100%(filled>=target)에 도달하면
 // 렌더 루프에서 이 함수를 아예 호출하지 않아 글자가 사라짐.
-// 웹캠 배경은 밝기·색이 제각각이라 흰 글자만으로는 묻히기 쉬워서, 글자 뒤에 작은 유리(frosted
-// glass) 칩을 먼저 깔아 항상 일정한 어두운 배경 위에 흰 글자가 놓이도록 한다 (메뉴바/독과 같은 톤).
-const FINGER_LETTER_CHIP = { width: 46, height: 58, radius: 16 };
+// 어두운 배경판(frosted glass 칩) 대신, 글자 뒤에 은은한 흰 빛 번짐을 깔고 글자 자체에
+// 강한 글로우 + 옅은 그라디언트를 줘서 웹캠 배경이 밝든 어둡든 "반짝이는" 느낌으로 잘 보이게 한다.
 function drawFingerLetters(labeledTips) {
-  for (const tip of labeledTips) {
-    const px = tip.x * canvas.width;
-    const py = tip.y * canvas.height - 24;
-    const { width, height, radius } = FINGER_LETTER_CHIP;
-    drawFrostedGlass(px - width / 2, py - height + 10, width, height, radius);
-  }
-
   ctx.save();
   ctx.font = `${CONFIG.font.fontWeight} 56px ${CONFIG.font.display}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  ctx.fillStyle = CONFIG.colors.letter;
-  applyCanvasTextShadow(ctx);
   for (const tip of labeledTips) {
     const px = tip.x * canvas.width;
     const py = tip.y * canvas.height - 24;
-    // 표시는 항상 대문자로 통일 (CONFIG.word에 소문자가 섞여 있어도 슬롯 UI와 톤을 맞춤)
-    ctx.fillText(tip.letter.toUpperCase(), px, py);
+    const glowCx = px, glowCy = py - 18;
+
+    // 1) 글자 뒤 은은한 빛 번짐 (배경판이 아니라 그냥 빛)
+    const glow = ctx.createRadialGradient(glowCx, glowCy, 0, glowCx, glowCy, 32);
+    glow.addColorStop(0, "rgba(255,255,255,0.5)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(glowCx, glowCy, 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2) 글자: 살짝 푸른빛이 도는 흰색 그라디언트 + 밝은 글로우 + 옅은 외곽선(가독성 보정)
+    const letter = tip.letter.toUpperCase();
+    const textGrad = ctx.createLinearGradient(px, py - 52, px, py);
+    textGrad.addColorStop(0, "#FFFFFF");
+    textGrad.addColorStop(1, "#CFE9FF");
+    ctx.save();
+    ctx.fillStyle = textGrad;
+    ctx.shadowColor = "rgba(140,200,255,0.9)";
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.shadowBlur = 20;
+    ctx.fillText(letter, px, py);
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "rgba(10,25,50,0.3)";
+    ctx.strokeText(letter, px, py);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1329,16 +1345,16 @@ function drawCompletionEffect(now) {
   ctx.textBaseline = "middle";
   const ty = canvas.height * 0.14; // 가운데 게이지가 사라진 자리 대신 화면 위쪽에 표시
 
-  if (greetingState.active) {
-    // 손 흔들기가 감지되면 "MacBook Neo!" → CONFIG.greeting.text 로 크로스페이드
-    // (같은 자리에 겹쳐 그리면서 알파를 서로 반대로 움직여 "사르르" 넘어가는 느낌을 냄)
-    const morphT = Math.min(1, (now - greetingState.triggeredAt) / CONFIG.greeting.morphMs);
-    if (morphT < 1) {
-      ctx.globalAlpha = textAlpha * (1 - morphT);
-      ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
-    }
-    ctx.globalAlpha = textAlpha * morphT;
+  const g = greetingState;
+  if (g.phase === "toGreeting") {
+    const morphT = Math.min(1, (now - g.phaseStart) / CONFIG.greeting.morphMs);
+    drawMorphText("MacBook Neo!", CONFIG.greeting.text, morphT, textAlpha, ty);
+  } else if (g.phase === "holding") {
+    ctx.globalAlpha = textAlpha;
     ctx.fillText(CONFIG.greeting.text, canvas.width / 2, ty);
+  } else if (g.phase === "toOriginal") {
+    const morphT = Math.min(1, (now - g.phaseStart) / CONFIG.greeting.morphMs);
+    drawMorphText(CONFIG.greeting.text, "MacBook Neo!", morphT, textAlpha, ty);
   } else {
     ctx.globalAlpha = textAlpha;
     ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
@@ -1346,10 +1362,52 @@ function drawCompletionEffect(now) {
   ctx.restore();
 }
 
+// "MacBook Neo!" ↔ CONFIG.greeting.text 전환을 그리는 헬퍼. 같은 자리에서 알파를
+// 서로 반대로 움직이면서(크로스페이드) 위/아래로 살짝 어긋나게, 흐림 효과도 같이 줘서
+// 단순 페이드보다 "사르르 녹아 바뀌는" 느낌이 나게 한다. ctx.font/textAlign/textBaseline은
+// drawCompletionEffect에서 이미 설정된 상태로 호출된다.
+function drawMorphText(fromText, toText, t, baseAlpha, y) {
+  const cx = canvas.width / 2;
+  const outAlpha = baseAlpha * (1 - t);
+  const inAlpha = baseAlpha * t;
+  if (outAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = outAlpha;
+    if ("filter" in ctx) ctx.filter = `blur(${(t * 6).toFixed(1)}px)`;
+    ctx.fillText(fromText, cx, y - t * 12);
+    ctx.restore();
+  }
+  if (inAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = inAlpha;
+    if ("filter" in ctx) ctx.filter = `blur(${((1 - t) * 6).toFixed(1)}px)`;
+    ctx.fillText(toText, cx, y + (1 - t) * 12);
+    ctx.restore();
+  }
+}
+
+// greetingState의 단계(toGreeting → holding → toOriginal → idle)를 시간에 따라 진행시킨다.
+// holdMs 동안 "Hello Neo!"를 유지한 뒤 자동으로 다시 "MacBook Neo!"로 되돌아간다.
+function updateGreetingState(now) {
+  const g = greetingState;
+  if (g.phase === "toGreeting" && now - g.phaseStart >= CONFIG.greeting.morphMs) {
+    g.phase = "holding";
+    g.phaseStart = now;
+  } else if (g.phase === "holding" && now - g.phaseStart >= CONFIG.greeting.holdMs) {
+    g.phase = "toOriginal";
+    g.phaseStart = now;
+  } else if (g.phase === "toOriginal" && now - g.phaseStart >= CONFIG.greeting.morphMs) {
+    g.phase = "idle";
+    g.phaseStart = now;
+  }
+}
+
 // ===================== 완성 후 손 흔들기(인사) → 텍스트 전환 + 이모지 비 =====================
 // 게이지가 다 찬 뒤(완성 연출이 "active"라 캐릭터가 나와 있는 동안) 손을 펴서 좌우로 흔들면
 // "MacBook Neo!" 텍스트가 CONFIG.greeting.text로 크로스페이드되고 이모지가 위에서 떨어진다.
-const greetingState = { active: false, triggeredAt: 0 };
+// phase: "idle"(평소, "MacBook Neo!") → "toGreeting"(전환 중) → "holding"("Hello Neo!" 유지)
+// → "toOriginal"(다시 전환 중) → idle로 복귀
+const greetingState = { phase: "idle", phaseStart: 0 };
 const emojiParticles = [];
 const waveState = { history: [], lastTriggeredAt: -Infinity }; // history: [{t, x}] (편 손의 손목 x좌표 기록)
 
@@ -1417,7 +1475,7 @@ function spawnEmojiRain(now) {
       swayAmp: 16 + Math.random() * 28,               // 좌우로 흔들리며 떨어지는 폭
       swayFreq: 0.5 + Math.random() * 0.7,
       swayPhase: Math.random() * Math.PI * 2,
-      size: 26 + Math.random() * 22,
+      size: 40 + Math.random() * 32,
       rotation: (Math.random() - 0.5) * 0.5,
       rotSpeed: (Math.random() - 0.5) * 1.0,
       spawnTime: now,
@@ -1511,13 +1569,13 @@ function findFingertipTarget() {
 // "따봉(엄지척)" 제스처: 엄지만 펴고 나머지 네 손가락은 접힌 손. 캐릭터가 이 포즈를
 // 따라 하도록 트리거로 씀 (findFingertipTarget과 같은 패턴).
 function isThumbsUpHand(track) {
-  return (
-    track.thumb.extended &&
-    !track.fingers.index.extended &&
-    !track.fingers.middle.extended &&
-    !track.fingers.ring.extended &&
-    !track.fingers.pinky.extended
-  );
+  if (!track.thumb.extended) return false;
+  // 나머지 네 손가락이 "전부" 접혀야 한다고 엄격히 요구하면, 검지가 살짝 펴진 것처럼
+  // 오검출되는 프레임 하나 때문에 따봉이 계속 풀렸다 잡혔다 함. 한 손가락 정도의
+  // 오검출은 봐주고, 두 개 이상 펴진 경우에만 진짜로 따봉이 아니라고 판정한다.
+  const others = ["index", "middle", "ring", "pinky"];
+  const extendedOthers = others.filter((f) => track.fingers[f].extended).length;
+  return extendedOthers <= 1;
 }
 
 // 현재 프레임에 따봉 중인 손이 하나라도 있는지 (양손 중 아무거나)
@@ -2173,7 +2231,7 @@ function renderLoop() {
     triggerState.armed = false;
     triggerState.triggerCount++;
     sceneSequence.characterSpawned = false;
-    greetingState.active = false; // 새 완성 사이클마다 "Hello Neo!" 전환 상태를 초기화
+    greetingState.phase = "idle"; // 새 완성 사이클마다 "Hello Neo!" 전환 상태를 초기화
     if (CONFIG.skipIntro) {
       // 개발 중 테스트용: 암전/정적/reveal 건너뛰고 바로 캐릭터 등장
       triggerState.firedAt = now;
@@ -2196,10 +2254,11 @@ function renderLoop() {
 
   // 완성 연출이 active(캐릭터가 나와 있음)일 때만 손 흔들기를 감지 — "게이지가 다 찬 이후"라는 조건
   if (sceneSequence.state === "active" && characters.length > 0 && detectWave(now)) {
-    greetingState.active = true;
-    greetingState.triggeredAt = now;
+    greetingState.phase = "toGreeting";
+    greetingState.phaseStart = now;
     spawnEmojiRain(now);
   }
+  updateGreetingState(now); // holding 유지 시간이 지나면 자동으로 "MacBook Neo!"로 되돌아감
 
   // 계통 2: x정렬 라벨은 표시 전용, 트리거에 관여 안 함
   const tips = collectExtendedTips();
