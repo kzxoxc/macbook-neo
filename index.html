@@ -59,6 +59,10 @@
     align-items: center;
     justify-content: center;
     font-size: 26px;
+    /* "MacBook Neo"처럼 대소문자가 섞인 단어를 그대로 쓰면 소문자(a,c,o,o,k,e,o)와
+       대문자(M,B,N)의 높이가 달라 칸마다 글자가 들쭉날쭉해 보인다("APPLE NEO" 시절엔
+       전부 대문자라 문제없었음). 표시만 대문자로 통일해 칸 안에서 가지런히 맞춘다. */
+    text-transform: uppercase;
     background: rgba(255, 255, 255, 0.06);
     border: 2px solid rgba(255, 255, 255, 0.18);
     border-radius: 8px;
@@ -266,14 +270,18 @@ const CONFIG = {
     // 손을 그냥 들기만 해도 반응할 만큼 헐거웠던 값(0.35/0.55)을 낮춤 — 엄지·검지 끝이
     // 실제로 거의 맞닿아야만 "쥠"으로 잡히게 함. 그래도 안 맞으면 디버그 패널의 pinch= 숫자를
     // 보면서(평소 편 손 값, 진짜 꼬집었을 때 값을 확인) 그 사이로 재조정할 것.
-    onRatio: 0.15,                 // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
-    offRatio: 0.28,                // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
+    // 엄지·검지 끝이 실제로 거의 맞닿아야만("꾹" 집는 느낌) 인식되도록 좁힌 값.
+    // 너무 쉽게 잡힌다면(손가락이 그냥 가까워지기만 해도 잡힘) onRatio를 더 낮추고,
+    // 반대로 잘 안 잡히면 디버그 패널의 pinch= 숫자(평소 벌린 값 vs 진짜 집었을 때 값)를
+    // 보면서 그 사이로 올릴 것.
+    onRatio: 0.1,                  // dist(4,8)/handScale 이 값 미만이면 "꼬집어 쥠" 진입
+    offRatio: 0.2,                 // 이 값 초과하면 "놓음"으로 해제 (히스테리시스, onRatio보다 커야 함)
     // 주먹도 엄지-검지 끝 거리가 가까워서 위 onRatio/offRatio만으로는 "진짜 꼬집기"와
     // "그냥 주먹 쥔 손"을 구분하지 못한다(둘 다 손가락이 접혀 끝점끼리 가까움). 그래서
     // 검지가 어느 정도 펴져 있을 때만("집게" 모양) 꼬집기로 인정하도록 검지 ratio(폄 판정과
     // 같은 dist(8,0)/handScale) 최소값을 추가로 요구한다 — 주먹(실측 0.5~0.6)보다는 크고
     // 완전히 편 상태(1.3+)보다는 낮은 값. 디버그 패널의 idx= 숫자를 보면서 재조정할 것.
-    minIndexRatio: 0.9,
+    minIndexRatio: 1.05,
   },
   emaAlpha: 0.4,                  // 랜드마크 좌표 스무딩 계수
   dwellMs: 100,                   // 폄/접힘 상태가 이 시간 이상 유지돼야 확정
@@ -326,6 +334,20 @@ const CONFIG = {
     // 폰트는 CONFIG.font.display/fontWeight/letterSpacing을 그대로 따라 씀 (drawCompletionEffect)
   },
   showCompleteText: true,         // false면 상단 "MacBook Neo!" 텍스트를 아예 표시하지 않음 (플래시는 항상 표시)
+
+  // ---- 완성 후: 손 흔들기(인사) 시 텍스트 전환 + 이모지 비 ----
+  greeting: {
+    text: "Hello Neo!",            // 손 흔들면 "MacBook Neo!"에서 이 텍스트로 크로스페이드 전환
+    morphMs: 700,                  // 전환(크로스페이드)에 걸리는 시간 — "사르르" 바뀌는 느낌
+    emoji: "👋",
+    emojiCount: 26,                // 한 번 트리거될 때 떨어지는 이모지 개수
+  },
+  wave: {
+    historyMs: 1200,               // 이 시간 동안의 손목 x좌표 이동을 보고 "흔드는 중"인지 판단
+    minReversals: 3,               // 이 정도 좌우 방향 전환이 있어야 흔들기로 인정
+    minAmplitude: 0.06,            // 그 구간 동안의 좌우 이동 폭(정규화 좌표) 최소값 — 미세한 떨림 무시
+    cooldownMs: 4000,               // 한 번 트리거된 뒤 다시 트리거 가능해지기까지 최소 간격
+  },
 
   // ---- 4A단계: 완성 시 암전→정적→reveal 전환 연출 ----
   sequence: {
@@ -610,12 +632,14 @@ const characterSpriteState = {
 // 배경 제거 + 크롭까지 끝낸 걷기 2프레임 (없으면 임시 도형으로 폴백)
 let idleSpriteCanvas = null;
 let walkSpriteCanvas = null;
+let thumbsUpSpriteCanvas = null; // 사용자가 따봉 제스처를 하는 동안 고정으로 보여줄 포즈
 let characterSheetImg = null; // 로드된 원본 시트. 손가락 위 랜덤 포즈를 그때그때 잘라내는 데 재사용
 
-// 여러 포즈가 담긴 캐릭터 시트(4x4 그리드)에서 "서기"(0,0)와 "걷기"(0,1) 두 칸만 미리 잘라 씀
+// 여러 포즈가 담긴 캐릭터 시트(4x4 그리드)에서 "서기"(0,0)·"걷기"(0,1)·"따봉"(3,0) 세 칸을 미리 잘라 씀
 const CHARACTER_SHEET_GRID = { cols: 4, rows: 4 };
 const CHARACTER_IDLE_CELL = { col: 0, row: 0 };
 const CHARACTER_WALK_CELL = { col: 0, row: 1 };
+const CHARACTER_THUMBS_UP_CELL = { col: 3, row: 0 };
 
 (function loadCharacterFrames() {
   const img = new Image();
@@ -626,6 +650,7 @@ const CHARACTER_WALK_CELL = { col: 0, row: 1 };
       const { cols, rows } = CHARACTER_SHEET_GRID;
       idleSpriteCanvas = extractSpriteCell(img, cols, rows, CHARACTER_IDLE_CELL.col, CHARACTER_IDLE_CELL.row);
       walkSpriteCanvas = extractSpriteCell(img, cols, rows, CHARACTER_WALK_CELL.col, CHARACTER_WALK_CELL.row);
+      thumbsUpSpriteCanvas = extractSpriteCell(img, cols, rows, CHARACTER_THUMBS_UP_CELL.col, CHARACTER_THUMBS_UP_CELL.row);
       characterSheetImg = img;
       characterSpriteState.loaded = true;
     } catch (e) {
@@ -1112,8 +1137,18 @@ function drawHandSkeleton() {
 }
 
 // 폄으로 판정된 손가락 끝에 배정된 글자를 그림. 게이지가 100%(filled>=target)에 도달하면
-// 렌더 루프에서 이 함수를 아예 호출하지 않아 글자가 사라짐 (색은 명도로만 구분: 흰색 + 그림자)
+// 렌더 루프에서 이 함수를 아예 호출하지 않아 글자가 사라짐.
+// 웹캠 배경은 밝기·색이 제각각이라 흰 글자만으로는 묻히기 쉬워서, 글자 뒤에 작은 유리(frosted
+// glass) 칩을 먼저 깔아 항상 일정한 어두운 배경 위에 흰 글자가 놓이도록 한다 (메뉴바/독과 같은 톤).
+const FINGER_LETTER_CHIP = { width: 46, height: 58, radius: 16 };
 function drawFingerLetters(labeledTips) {
+  for (const tip of labeledTips) {
+    const px = tip.x * canvas.width;
+    const py = tip.y * canvas.height - 24;
+    const { width, height, radius } = FINGER_LETTER_CHIP;
+    drawFrostedGlass(px - width / 2, py - height + 10, width, height, radius);
+  }
+
   ctx.save();
   ctx.font = `${CONFIG.font.fontWeight} 56px ${CONFIG.font.display}`;
   ctx.textAlign = "center";
@@ -1123,7 +1158,8 @@ function drawFingerLetters(labeledTips) {
   for (const tip of labeledTips) {
     const px = tip.x * canvas.width;
     const py = tip.y * canvas.height - 24;
-    ctx.fillText(tip.letter, px, py);
+    // 표시는 항상 대문자로 통일 (CONFIG.word에 소문자가 섞여 있어도 슬롯 UI와 톤을 맞춤)
+    ctx.fillText(tip.letter.toUpperCase(), px, py);
   }
   ctx.restore();
 }
@@ -1285,7 +1321,6 @@ function drawCompletionEffect(now) {
   const textAlpha = Math.min(fadeIn, fadeOut);
 
   ctx.save();
-  ctx.globalAlpha = textAlpha;
   ctx.fillStyle = CONFIG.colors.letter;
   applyCanvasTextShadow(ctx);
   if ("letterSpacing" in ctx) ctx.letterSpacing = CONFIG.font.letterSpacing;
@@ -1293,7 +1328,125 @@ function drawCompletionEffect(now) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const ty = canvas.height * 0.14; // 가운데 게이지가 사라진 자리 대신 화면 위쪽에 표시
-  ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
+
+  if (greetingState.active) {
+    // 손 흔들기가 감지되면 "MacBook Neo!" → CONFIG.greeting.text 로 크로스페이드
+    // (같은 자리에 겹쳐 그리면서 알파를 서로 반대로 움직여 "사르르" 넘어가는 느낌을 냄)
+    const morphT = Math.min(1, (now - greetingState.triggeredAt) / CONFIG.greeting.morphMs);
+    if (morphT < 1) {
+      ctx.globalAlpha = textAlpha * (1 - morphT);
+      ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
+    }
+    ctx.globalAlpha = textAlpha * morphT;
+    ctx.fillText(CONFIG.greeting.text, canvas.width / 2, ty);
+  } else {
+    ctx.globalAlpha = textAlpha;
+    ctx.fillText("MacBook Neo!", canvas.width / 2, ty);
+  }
+  ctx.restore();
+}
+
+// ===================== 완성 후 손 흔들기(인사) → 텍스트 전환 + 이모지 비 =====================
+// 게이지가 다 찬 뒤(완성 연출이 "active"라 캐릭터가 나와 있는 동안) 손을 펴서 좌우로 흔들면
+// "MacBook Neo!" 텍스트가 CONFIG.greeting.text로 크로스페이드되고 이모지가 위에서 떨어진다.
+const greetingState = { active: false, triggeredAt: 0 };
+const emojiParticles = [];
+const waveState = { history: [], lastTriggeredAt: -Infinity }; // history: [{t, x}] (편 손의 손목 x좌표 기록)
+
+// 다섯 손가락이 전부 펴져 있는지 (기존 폄 판정을 그대로 재사용)
+function isHandFullyOpen(track) {
+  return (
+    track.thumb.extended &&
+    track.fingers.index.extended &&
+    track.fingers.middle.extended &&
+    track.fingers.ring.extended &&
+    track.fingers.pinky.extended
+  );
+}
+
+// 편 손의 손목 x좌표가 최근 CONFIG.wave.historyMs 동안 몇 번이나 좌우로 방향을 바꿨는지 세어
+// "흔드는 중"인지 판정. 완성 연출이 active 상태일 때만 renderLoop에서 호출된다.
+function detectWave(now) {
+  let openWristX = null;
+  for (const track of Object.values(handTracks)) {
+    if (track.present && track.smoothed && isHandFullyOpen(track)) {
+      openWristX = track.smoothed[WRIST].x;
+      break; // 한 손만 흔들어도 충분
+    }
+  }
+  if (openWristX === null) {
+    waveState.history.length = 0; // 편 손이 없어지면 리셋 (동작이 끊겼다 이어붙는 것 방지)
+    return false;
+  }
+
+  waveState.history.push({ t: now, x: openWristX });
+  while (waveState.history.length && now - waveState.history[0].t > CONFIG.wave.historyMs) {
+    waveState.history.shift();
+  }
+  if (waveState.history.length < 6) return false;
+
+  const xs = waveState.history.map((h) => h.x);
+  const amplitude = Math.max(...xs) - Math.min(...xs);
+  if (amplitude < CONFIG.wave.minAmplitude) return false; // 폭이 너무 좁으면(미세한 떨림) 무시
+
+  let reversals = 0;
+  let lastDir = 0;
+  for (let i = 1; i < xs.length; i++) {
+    const dx = xs[i] - xs[i - 1];
+    if (Math.abs(dx) < 0.003) continue; // 노이즈 수준의 미세 이동은 방향 판정에서 제외
+    const dir = dx > 0 ? 1 : -1;
+    if (lastDir !== 0 && dir !== lastDir) reversals++;
+    lastDir = dir;
+  }
+
+  if (reversals < CONFIG.wave.minReversals) return false;
+  if (now - waveState.lastTriggeredAt < CONFIG.wave.cooldownMs) return false;
+
+  waveState.lastTriggeredAt = now;
+  waveState.history.length = 0;
+  return true;
+}
+
+// 화면 위에서 이모지가 살랑살랑 떨어지는 파티클을 CONFIG.greeting.emojiCount개 생성
+function spawnEmojiRain(now) {
+  for (let i = 0; i < CONFIG.greeting.emojiCount; i++) {
+    emojiParticles.push({
+      x: Math.random() * canvas.width,
+      y: -40 - Math.random() * canvas.height * 0.6, // 화면 위쪽에서 시차를 두고 시작
+      vy: 110 + Math.random() * 150,                 // 낙하 속도(px/초)
+      swayAmp: 16 + Math.random() * 28,               // 좌우로 흔들리며 떨어지는 폭
+      swayFreq: 0.5 + Math.random() * 0.7,
+      swayPhase: Math.random() * Math.PI * 2,
+      size: 26 + Math.random() * 22,
+      rotation: (Math.random() - 0.5) * 0.5,
+      rotSpeed: (Math.random() - 0.5) * 1.0,
+      spawnTime: now,
+    });
+  }
+}
+
+// 이모지 파티클을 갱신 + 그림. 화면 아래로 완전히 벗어나면 제거
+function updateAndDrawEmojiRain(now, dt) {
+  if (emojiParticles.length === 0) return;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = emojiParticles.length - 1; i >= 0; i--) {
+    const p = emojiParticles[i];
+    p.y += p.vy * dt;
+    p.rotation += p.rotSpeed * dt;
+    if (p.y - p.size > canvas.height) {
+      emojiParticles.splice(i, 1);
+      continue;
+    }
+    const swayX = Math.sin(((now - p.spawnTime) / 1000) * Math.PI * 2 * p.swayFreq + p.swayPhase) * p.swayAmp;
+    ctx.save();
+    ctx.translate(p.x + swayX, p.y);
+    ctx.rotate(p.rotation);
+    ctx.font = `${p.size}px sans-serif`; // 이모지는 시스템 이모지 폰트로 자동 렌더링됨
+    ctx.fillText(CONFIG.greeting.emoji, 0, 0);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -1353,6 +1506,26 @@ function findFingertipTarget() {
     }
   }
   return best;
+}
+
+// "따봉(엄지척)" 제스처: 엄지만 펴고 나머지 네 손가락은 접힌 손. 캐릭터가 이 포즈를
+// 따라 하도록 트리거로 씀 (findFingertipTarget과 같은 패턴).
+function isThumbsUpHand(track) {
+  return (
+    track.thumb.extended &&
+    !track.fingers.index.extended &&
+    !track.fingers.middle.extended &&
+    !track.fingers.ring.extended &&
+    !track.fingers.pinky.extended
+  );
+}
+
+// 현재 프레임에 따봉 중인 손이 하나라도 있는지 (양손 중 아무거나)
+function isAnyHandThumbsUp() {
+  for (const track of Object.values(handTracks)) {
+    if (track.present && track.smoothed && isThumbsUpHand(track)) return true;
+  }
+  return false;
 }
 
 // 꼬집은 손의 handScale을 캐릭터 크기 배율로 변환 (가까울수록 커짐)
@@ -1438,6 +1611,7 @@ function spawnCharacters(now) {
       alpha: 0,
       standingFrame: null, // onFinger에 막 들어설 때 pickRandomStandingFrame()으로 채워짐
       sizeScale: 1, // 꼬집어 쥐고 카메라에 가까이 대면 커짐 (computeGrabScale)
+      thumbsUp: false, // 사용자가 따봉 중이면 true (updateCharacter가 매 프레임 갱신)
     });
   }
 }
@@ -1478,6 +1652,7 @@ function updateCharacter(c, now, dt, canvasW, canvasH) {
   }
 
   if (c.phase === "idle" || c.phase === "onFinger") {
+    c.thumbsUp = isAnyHandThumbsUp(); // 사용자가 따봉 중이면 currentFrame이 따봉 포즈를 고정으로 그림
     const fingertip = findFingertipTarget();
     let targetScale = 1;
     if (fingertip) {
@@ -1535,9 +1710,12 @@ function pickWalkFrame(now, bouncePhase) {
 }
 
 // 캐릭터 페이즈별로 어느 프레임을 그릴지 결정.
+// 따봉 중(c.thumbsUp)이면 idle/onFinger 어느 쪽이든 따봉 포즈를 최우선으로 고정해서 보여준다
+// (사용자가 따봉을 유지하는 동안 계속 따봉 포즈를 하고 있는 것처럼).
 // enter: 걷기 2프레임 번갈아. onFinger: 서는 순간 뽑은 랜덤 포즈 고정. 그 외(idle/exiting): 기본 서기 포즈.
 function currentFrame(c, now) {
   if (c.phase === "enter") return pickWalkFrame(now, c.bouncePhase);
+  if (c.thumbsUp && thumbsUpSpriteCanvas) return thumbsUpSpriteCanvas;
   if (c.phase === "onFinger" && c.standingFrame) return c.standingFrame;
   return idleSpriteCanvas;
 }
@@ -1995,6 +2173,7 @@ function renderLoop() {
     triggerState.armed = false;
     triggerState.triggerCount++;
     sceneSequence.characterSpawned = false;
+    greetingState.active = false; // 새 완성 사이클마다 "Hello Neo!" 전환 상태를 초기화
     if (CONFIG.skipIntro) {
       // 개발 중 테스트용: 암전/정적/reveal 건너뛰고 바로 캐릭터 등장
       triggerState.firedAt = now;
@@ -2014,6 +2193,13 @@ function renderLoop() {
     onRearmed(); // 서 있거나 손가락 위에 있는 캐릭터에게 rearm 신호 전달 (트리거 로직 자체는 안 건드림)
   }
   updateSceneSequence(now); // fadeOut → hold → reveal → active 진행 (캐릭터 등장 타이밍 포함)
+
+  // 완성 연출이 active(캐릭터가 나와 있음)일 때만 손 흔들기를 감지 — "게이지가 다 찬 이후"라는 조건
+  if (sceneSequence.state === "active" && characters.length > 0 && detectWave(now)) {
+    greetingState.active = true;
+    greetingState.triggeredAt = now;
+    spawnEmojiRain(now);
+  }
 
   // 계통 2: x정렬 라벨은 표시 전용, 트리거에 관여 안 함
   const tips = collectExtendedTips();
@@ -2039,6 +2225,7 @@ function renderLoop() {
   // 등장하는 순간부터 캐릭터가 완전히 사라질 때까지는 진행률을 다시 보여줄 필요가 없음
   if (showNormalOverlay && characters.length === 0) drawGauge(gaugeState.displayedPercent, filled >= CONFIG.target);
   if (showNormalOverlay) drawCompletionEffect(now);
+  updateAndDrawEmojiRain(now, dt); // 손 흔들기로 시작된 이모지 비 (완성 텍스트 위, 암전 오버레이 아래)
   drawSequenceOverlay(now); // 암전/정적/reveal 검은 오버레이 (idle/active일 땐 아무것도 안 그림)
   updateWordSlots(leftLabeled.length, rightLabeled.length);
   drawDebug(fps, leftLabeled, rightLabeled, extendedCount, heldCount, filled, targetPercent);
