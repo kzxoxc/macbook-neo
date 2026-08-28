@@ -66,11 +66,15 @@
     background: rgba(255, 255, 255, 0.06);
     border: 2px solid rgba(255, 255, 255, 0.18);
     border-radius: 8px;
-    transition: border-color 0.15s linear, background 0.15s linear;
+    transform: scale(1);
+    /* 칸이 채워질 때 색/배경뿐 아니라 살짝 팝(pop)되는 느낌까지 부드럽게 전환 */
+    transition: border-color 0.2s ease, background 0.2s ease, color 0.25s ease,
+      transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   #wordSlots .slot.active {
     background: rgba(255, 255, 255, 0.14);
+    transform: scale(1.12);
   }
 
   /* ---- 디버그 패널 ---- */
@@ -277,7 +281,11 @@ const CONFIG = {
     // 검지가 어느 정도 펴져 있을 때만("집게" 모양) 꼬집기로 인정하도록 검지 ratio(폄 판정과
     // 같은 dist(8,0)/handScale) 최소값을 추가로 요구한다 — 주먹(실측 0.5~0.6)보다는 크고
     // 완전히 편 상태(1.3+)보다는 낮은 값. 디버그 패널의 idx= 숫자를 보면서 재조정할 것.
-    minIndexRatio: 0.95,
+    // 손을 세워서(수직) 집을 땐 카메라 정면으로 검지가 그대로 보여 idx가 높게 나오지만,
+    // 손을 눕혀서(수평) 좌우로 집으면 검지가 카메라 시선축과 더 나란해져 2D 투영 길이가
+    // 짧아 보이는(foreshortening) 만큼 idx가 낮게 잡힌다. 그래서 기준을 fist(0.5~0.6)보다는
+    // 확실히 높지만 여유 있게 낮춰, 눕혀 집어도 통과하게 함.
+    minIndexRatio: 0.75,
   },
   emaAlpha: 0.4,                  // 랜드마크 좌표 스무딩 계수
   dwellMs: 100,                   // 폄/접힘 상태가 이 시간 이상 유지돼야 확정
@@ -324,6 +332,8 @@ const CONFIG = {
   rearmThreshold: 7,              // heldCount가 이 값 밑으로 내려가야 다시 완성 트리거 가능 (target 10에 비례 조정)
   gaugeTweenSpeed: 0.15,          // 게이지 표시%가 목표%로 프레임당 얼마나 따라붙는지 (0~1)
   completion: {
+    triggerDelayMs: 800,          // 게이지가 100%가 된 뒤 실제 완성 연출이 시작되기까지 대기 시간
+                                   // (바로 훅 전환되면 뭐가 일어났는지 인지하기 전에 화면이 바뀌어버림)
     flashMs: 300,                // 완성 순간 화면 플래시 지속 시간
     holdMs: 60000,                // 상단 "MacBook Neo!" 텍스트 표시 + 페이드아웃 총 시간 (1분)
     fadeInMs: 500,                // reveal이 끝난 뒤 텍스트가 알파 0→1로 서서히 이어붙는 시간
@@ -484,6 +494,7 @@ const handTracks = { Left: createHandTrack(), Right: createHandTrack() };
 // 게이지 표시%(tween 대상)와 완성 트리거 래치 상태
 const gaugeState = { displayedPercent: 0 };
 const triggerState = { armed: true, triggerCount: 0, firedAt: null };
+const completeHoldState = { since: null }; // 100% 도달 후 triggerDelayMs 동안 유지됐는지 추적
 
 // ===== 4A단계: 완성 시 암전→정적→reveal 연출 상태 =====
 // state: 'idle'(평소) → 'fadeOut'(암전) → 'hold'(정적) → 'reveal'(중앙에서 밝아짐) → 'active'
@@ -1362,28 +1373,24 @@ function drawCompletionEffect(now) {
   ctx.restore();
 }
 
-// "MacBook Neo!" ↔ CONFIG.greeting.text 전환을 그리는 헬퍼. 같은 자리에서 알파를
-// 서로 반대로 움직이면서(크로스페이드) 위/아래로 살짝 어긋나게, 흐림 효과도 같이 줘서
-// 단순 페이드보다 "사르르 녹아 바뀌는" 느낌이 나게 한다. ctx.font/textAlign/textBaseline은
-// drawCompletionEffect에서 이미 설정된 상태로 호출된다.
+// "MacBook Neo!" ↔ CONFIG.greeting.text 전환을 그리는 헬퍼. 두 텍스트를 동시에 겹쳐 그리면
+// (전 버전처럼) 폭이 다른 두 글자가 화면에 같이 보여서 지저분하게 겹쳐 보인다. 그래서 전반부
+// t<0.5에서는 이전 텍스트만 줄어들며 사라지고, 후반부 t>=0.5에서는 다음 텍스트만 커지며
+// 나타나게 시간을 완전히 나눠서, 어느 순간에도 한 텍스트만 보이도록 한다.
 function drawMorphText(fromText, toText, t, baseAlpha, y) {
   const cx = canvas.width / 2;
-  const outAlpha = baseAlpha * (1 - t);
-  const inAlpha = baseAlpha * t;
-  if (outAlpha > 0.01) {
-    ctx.save();
-    ctx.globalAlpha = outAlpha;
-    if ("filter" in ctx) ctx.filter = `blur(${(t * 6).toFixed(1)}px)`;
-    ctx.fillText(fromText, cx, y - t * 12);
-    ctx.restore();
-  }
-  if (inAlpha > 0.01) {
-    ctx.save();
-    ctx.globalAlpha = inAlpha;
-    if ("filter" in ctx) ctx.filter = `blur(${((1 - t) * 6).toFixed(1)}px)`;
-    ctx.fillText(toText, cx, y + (1 - t) * 12);
-    ctx.restore();
-  }
+  const outgoing = t < 0.5;
+  const localT = outgoing ? t / 0.5 : (t - 0.5) / 0.5;
+  const text = outgoing ? fromText : toText;
+  const alpha = baseAlpha * (outgoing ? 1 - localT : localT);
+  const scale = outgoing ? 1 - localT * 0.12 : 0.88 + localT * 0.12;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alpha);
+  ctx.translate(cx, y);
+  ctx.scale(scale, scale);
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
 }
 
 // greetingState의 단계(toGreeting → holding → toOriginal → idle)를 시간에 따라 진행시킨다.
@@ -1569,13 +1576,19 @@ function findFingertipTarget() {
 // "따봉(엄지척)" 제스처: 엄지만 펴고 나머지 네 손가락은 접힌 손. 캐릭터가 이 포즈를
 // 따라 하도록 트리거로 씀 (findFingertipTarget과 같은 패턴).
 function isThumbsUpHand(track) {
-  if (!track.thumb.extended) return false;
-  // 나머지 네 손가락이 "전부" 접혀야 한다고 엄격히 요구하면, 검지가 살짝 펴진 것처럼
-  // 오검출되는 프레임 하나 때문에 따봉이 계속 풀렸다 잡혔다 함. 한 손가락 정도의
-  // 오검출은 봐주고, 두 개 이상 펴진 경우에만 진짜로 따봉이 아니라고 판정한다.
-  const others = ["index", "middle", "ring", "pinky"];
-  const extendedOthers = others.filter((f) => track.fingers[f].extended).length;
-  return extendedOthers <= 1;
+  // 꼬집기(pinch) 중인 손은 정의상 검지가 펴져 있어서 따봉과 절대 겹치면 안 된다 —
+  // 이걸 안 막으면 집게로 잡을 때마다 따봉으로도 같이 판정되는 문제가 생긴다.
+  if (!track.thumb.extended || track.pinch.extended) return false;
+  const r = track.ratios;
+  const folded = (v, limit) => v === undefined || v < limit;
+  // middle/ring/pinky는 가장 안정적인 신호라 엄격히 접힘을 요구하고, 검지는 카메라 각도에
+  // 따라 살짝 세워진 것처럼 잡히는 경우가 있어 폄 판정 기준(onRatio)보다 약간의 여유를 둔다.
+  return (
+    folded(r.middle, CONFIG.finger.onRatio) &&
+    folded(r.ring, CONFIG.finger.onRatio) &&
+    folded(r.pinky, CONFIG.finger.onRatio) &&
+    folded(r.index, CONFIG.finger.onRatio + 0.15)
+  );
 }
 
 // 현재 프레임에 따봉 중인 손이 하나라도 있는지 (양손 중 아무거나)
@@ -2227,7 +2240,18 @@ function renderLoop() {
   const isComplete = CONFIG.requireExact
     ? filled === CONFIG.target
     : filled >= CONFIG.target - CONFIG.tolerance; // tolerance=0이면 기존과 동일(정확히 target)
-  if (isComplete && triggerState.armed && sceneSequence.state === "idle") {
+
+  // 100%를 찍자마자 바로 연출이 시작되면 "뭐가 됐는지" 인지할 틈이 없어서, 그 상태가
+  // triggerDelayMs만큼 유지된 뒤에야 실제로 발동시킨다 (게이지는 100%로 이미 보여줌).
+  if (isComplete) {
+    if (completeHoldState.since === null) completeHoldState.since = now;
+  } else {
+    completeHoldState.since = null;
+  }
+  const readyToTrigger =
+    completeHoldState.since !== null && now - completeHoldState.since >= CONFIG.completion.triggerDelayMs;
+
+  if (readyToTrigger && triggerState.armed && sceneSequence.state === "idle") {
     triggerState.armed = false;
     triggerState.triggerCount++;
     sceneSequence.characterSpawned = false;
