@@ -1,4 +1,4 @@
-# APPLE NEO
+# MacBook Neo
 
 웹캠으로 양손을 인식해서, 손가락 10개를 모두 펴면 "MacBook Neo" 완성 이펙트가 뜨는 인터랙티브 웹 프로토타입입니다.
 

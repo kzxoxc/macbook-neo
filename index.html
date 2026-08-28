@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>APPLE NEO — 2단계 프로토타입</title>
+<title>MacBook Neo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -335,9 +335,9 @@ const CONFIG = {
     triggerDelayMs: 800,          // 게이지가 100%가 된 뒤 실제 완성 연출이 시작되기까지 대기 시간
                                    // (바로 훅 전환되면 뭐가 일어났는지 인지하기 전에 화면이 바뀌어버림)
     flashMs: 300,                // 완성 순간 화면 플래시 지속 시간
-    holdMs: 60000,                // 상단 "MacBook Neo!" 텍스트 표시 + 페이드아웃 총 시간 (1분)
-    fadeInMs: 500,                // reveal이 끝난 뒤 텍스트가 알파 0→1로 서서히 이어붙는 시간
-    // 폰트는 CONFIG.font.display/fontWeight/letterSpacing을 그대로 따라 씀 (drawCompletionEffect)
+    // 상단 "MacBook Neo!" 텍스트는 고정 시간이 아니라 캐릭터가 화면에 있는 동안 계속 표시되고
+    // (uiState.alpha 재사용) 캐릭터 퇴장과 함께 사라진다. 폰트는 CONFIG.font.display/fontWeight/
+    // letterSpacing을 그대로 따라 씀 (drawCompletionEffect)
   },
   showCompleteText: true,         // false면 상단 "MacBook Neo!" 텍스트를 아예 표시하지 않음 (플래시는 항상 표시)
 
@@ -1321,31 +1321,25 @@ function drawGauge(percent, isDone) {
   ctx.restore();
 }
 
-// 완성 트리거 발동 시 화면 플래시 + "MacBook Neo!" 텍스트를 1회 표시 후 페이드아웃
+// 완성 트리거 발동 시 화면 플래시를 잠깐 보여주고, "MacBook Neo!" 텍스트는 캐릭터가 화면에
+// 있는 동안 계속 떠 있다가 캐릭터 퇴장과 함께 사라진다 (메뉴바/독과 같은 uiState.alpha 커브를
+// 그대로 재사용). 예전엔 holdMs(1분) 고정 타이머로 텍스트를 숨겼는데, 손을 여러 번 흔들어
+// Hello Neo ↔ MacBook Neo를 오가다 보면 그 타이머가 greeting 전환과 무관하게 만료돼 글자가
+// 통째로 사라져버리는 버그가 있었다 — 이제 캐릭터가 있는 한 텍스트도 계속 있다.
 function drawCompletionEffect(now) {
-  if (triggerState.firedAt === null) return;
-  const elapsed = now - triggerState.firedAt;
-  if (elapsed > CONFIG.completion.holdMs) {
-    triggerState.firedAt = null;
-    return;
-  }
-
-  const flashAlpha = Math.max(0, 1 - elapsed / CONFIG.completion.flashMs);
-  if (flashAlpha > 0) {
-    ctx.fillStyle = `rgba(255,255,255,${flashAlpha * 0.6})`;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (triggerState.firedAt !== null) {
+    const flashElapsed = now - triggerState.firedAt;
+    const flashAlpha = Math.max(0, 1 - flashElapsed / CONFIG.completion.flashMs);
+    if (flashAlpha > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${flashAlpha * 0.6})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
   }
 
   if (!CONFIG.showCompleteText) return; // 플래시는 항상, 텍스트만 끌 수 있음
 
-  // reveal이 끝나자마자(elapsed=0) 텍스트가 알파 1로 뚝 튀어나오면 부자연스러워서,
-  // fadeInMs 동안 서서히 나타나게 하고(fadeIn), holdMs가 길어도(1분) 대부분은 그대로
-  // 떠 있다가 마지막 0.8초에만 페이드아웃(fadeOut) — 둘 중 더 어두운 쪽을 적용
-  const fadeIn = Math.min(1, elapsed / CONFIG.completion.fadeInMs);
-  const fadeStart = Math.max(0, CONFIG.completion.holdMs - 800);
-  const fadeOut =
-    elapsed < fadeStart ? 1 : Math.max(0, 1 - (elapsed - fadeStart) / (CONFIG.completion.holdMs - fadeStart));
-  const textAlpha = Math.min(fadeIn, fadeOut);
+  const textAlpha = uiState.alpha; // 메뉴바/독과 동일한 등장/퇴장 커브
+  if (textAlpha <= 0.001) return;
 
   ctx.save();
   ctx.fillStyle = CONFIG.colors.letter;
